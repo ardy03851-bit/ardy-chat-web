@@ -1,0 +1,229 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function room(rid) { return get(/databases/$(database)/documents/ardyRooms/$(rid)).data; }
+    function member(rid) {
+      return signed() && (
+        room(rid).public == true ||
+        room(rid).ownerId == request.auth.uid ||
+        (room(rid).type == 'dm' && request.auth.uid in room(rid).memberIds) ||
+        exists(/databases/$(database)/documents/ardyRooms/$(rid)/members/$(request.auth.uid))
+      );
+    }
+    function owner(rid) { return signed() && room(rid).ownerId == request.auth.uid; }
+    function shortString(value, max) { return value is string && value.size() <= max; }
+    function validPhoto(value) { return shortString(value, 2048) && (value == '' || value.matches('https://.*')); }
+    function inviteValid(rid, code) {
+      let invite = get(/databases/$(database)/documents/ardyInvites/$(code)).data;
+      return invite.active == true && invite.roomId == rid && room(rid).inviteCode == code;
+    }
+    function validProfile(data) {
+      return data.keys().hasOnly(['uid','name','photoURL','bio']) &&
+        data.uid == request.auth.uid && shortString(data.name,48) &&
+        data.name.size() > 0 && validPhoto(data.photoURL) && shortString(data.bio,160);
+    }
+    match /ardyUsers/{userId} {
+      allow get: if signed();
+      allow list: if false;
+      allow create, update: if signed() && userId == request.auth.uid && validProfile(request.resource.data);
+      allow delete: if false;
+      match /rooms/{rid} {
+        allow read, delete: if signed() && userId == request.auth.uid;
+        allow create, update: if signed() && userId == request.auth.uid && member(rid) &&
+          request.resource.data.keys().hasOnly(['roomId','name','type']) &&
+          request.resource.data.roomId == rid &&
+          shortString(request.resource.data.name,48) &&
+          request.resource.data.type in ['group','community','dm'];
+      }
+      match /saved/{mid} {
+        allow read, delete: if signed() && userId == request.auth.uid;
+        allow create, update: if signed() && userId == request.auth.uid &&
+          member(request.resource.data.roomId) &&
+          exists(/databases/$(database)/documents/ardyRooms/$(request.resource.data.roomId)/channels/$(request.resource.data.channel)/messages/$(mid)) &&
+          shortString(request.resource.data.text,4000);
+      }
+    }
+    match /ardyRooms/{rid} {
+      allow get: if signed() && (
+        !exists(/databases/$(database)/documents/ardyRooms/$(rid)) || member(rid)
+      );
+      // Queries must be constrained to public rooms or a DM's memberIds.
+      allow list: if signed() && (
+        resource.data.public == true ||
+        request.auth.uid in resource.data.memberIds
+      );
+      allow create: if signed() &&
+        request.resource.data.keys().hasOnly(['name','description','ownerId','public','type','memberIds','inviteCode','memberNames']) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.public == false &&
+        shortString(request.resource.data.name,48) && request.resource.data.name.size() > 0 &&
+        shortString(request.resource.data.description,180) &&
+        (
+          (request.resource.data.type == 'group' &&
+            request.resource.data.memberIds == [] &&
+            shortString(request.resource.data.inviteCode,80) &&
+            request.resource.data.inviteCode.size() >= 20) ||
+          (request.resource.data.type == 'dm' &&
+            request.resource.data.memberIds is list &&
+            request.resource.data.memberIds.size() == 2 &&
+            request.auth.uid in request.resource.data.memberIds &&
+            request.resource.data.memberIds[0] != request.resource.data.memberIds[1] &&
+            exists(/databases/$(database)/documents/ardyUsers/$(request.resource.data.memberIds[0])) &&
+            exists(/databases/$(database)/documents/ardyUsers/$(request.resource.data.memberIds[1])) &&
+            rid == 'dm_' + request.resource.data.memberIds[0] + '_' + request.resource.data.memberIds[1] &&
+            request.resource.data.inviteCode == '')
+        );
+      allow update: if owner(rid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','inviteCode']) &&
+        shortString(request.resource.data.name,48) &&
+        shortString(request.resource.data.description,180) &&
+        shortString(request.resource.data.inviteCode,80);
+      allow delete: if false;
+      match /members/{userId} {
+        allow read: if member(rid);
+        allow create: if signed() && request.auth.uid == userId &&
+          (member(rid) || inviteValid(rid,request.resource.data.inviteCode)) &&
+          validMember(request.resource.data,userId);
+        allow update: if signed() && request.auth.uid == userId && member(rid) &&
+          validMember(request.resource.data,userId);
+        allow delete: if signed() && (request.auth.uid == userId || owner(rid));
+        function validMember(data,userId) {
+          return data.keys().hasOnly(['uid','name','photoURL','lastSeen','typingAt','typingChannel','inviteCode']) &&
+            data.uid == userId && shortString(data.name,48) &&
+            validPhoto(data.photoURL) && data.lastSeen is int &&
+            data.lastSeen <= request.time.toMillis() + 300000 &&
+            data.typingAt is int && data.typingAt <= request.time.toMillis() + 300000 &&
+            data.typingChannel in ['general','introductions','showcase','off-topic'] &&
+            (!('inviteCode' in data) || shortString(data.inviteCode,80));
+        }
+      }
+      match /channels/{channelId}/messages/{messageId} {
+        allow read: if member(rid);
+        allow create: if member(rid) &&
+          channelId in ['general','introductions','showcase','off-topic'] &&
+          request.resource.data.keys().hasOnly(['senderId','senderName','senderPhoto','text','sentAt','attachments','reply','deleted']) &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.deleted == false &&
+          shortString(request.resource.data.senderName,48) &&
+          validPhoto(request.resource.data.senderPhoto) &&
+          shortString(request.resource.data.text,4000) &&
+          request.resource.data.attachments is list &&
+          request.resource.data.attachments.size() <= 4 &&
+          (request.resource.data.text.size() > 0 || request.resource.data.attachments.size() > 0) &&
+          validAttachments(request.resource.data.attachments) &&
+          request.resource.data.sentAt is int &&
+          request.resource.data.sentAt >= request.time.toMillis() - 300000 &&
+          request.resource.data.sentAt <= request.time.toMillis() + 300000 &&
+          (request.resource.data.reply == null ||
+            (request.resource.data.reply is map &&
+              request.resource.data.reply.keys().hasOnly(['id','name','text']) &&
+              shortString(request.resource.data.reply.id,128) &&
+              shortString(request.resource.data.reply.name,48) &&
+              shortString(request.resource.data.reply.text,4000)));
+        function validAttachment(a) {
+          return a is map && a.keys().hasOnly(['path','url','name','type','size']) &&
+            shortString(a.path,512) && a.path.matches('ardy/' + rid + '/' + request.auth.uid + '/.*') &&
+            shortString(a.url,4096) &&
+            (a.url.matches('https://firebasestorage.googleapis.com/.*') ||
+              a.url.matches('http://127.0.0.1:9199/.*')) &&
+            shortString(a.name,255) && shortString(a.type,128) &&
+            a.size is int && a.size > 0 && a.size <= 10 * 1024 * 1024;
+        }
+        function validAttachments(a) {
+          return (a.size() < 1 || validAttachment(a[0])) &&
+            (a.size() < 2 || validAttachment(a[1])) &&
+            (a.size() < 3 || validAttachment(a[2])) &&
+            (a.size() < 4 || validAttachment(a[3]));
+        }
+        allow update: if member(rid) && resource.data.senderId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','editedAt','deleted','attachments']) &&
+          request.resource.data.editedAt is int &&
+          request.resource.data.editedAt <= request.time.toMillis() + 300000 &&
+          shortString(request.resource.data.text,4000) &&
+          request.resource.data.deleted is bool &&
+          ((request.resource.data.deleted == true && request.resource.data.text == '' && request.resource.data.attachments == []) ||
+            (request.resource.data.deleted == false &&
+              request.resource.data.attachments == resource.data.attachments &&
+              (request.resource.data.text.size() > 0 || request.resource.data.attachments.size() > 0)));
+        allow delete: if false;
+        match /reactions/{userId} {
+          allow read: if member(rid);
+          allow create, update: if member(rid) && userId == request.auth.uid &&
+            request.resource.data.keys().hasOnly(['kind']) &&
+            request.resource.data.kind == 'heart' &&
+            exists(/databases/$(database)/documents/ardyRooms/$(rid)/channels/$(channelId)/messages/$(messageId));
+          allow delete: if member(rid) && userId == request.auth.uid;
+        }
+      }
+      match /reports/{reportId} {
+        allow read: if owner(rid);
+        allow create: if member(rid) &&
+          request.resource.data.keys().hasOnly(['reporterId','messageId','channel','reason','text','senderId','sentAt']) &&
+          request.resource.data.reporterId == request.auth.uid &&
+          shortString(request.resource.data.messageId,128) &&
+          shortString(request.resource.data.text,4000) &&
+          shortString(request.resource.data.senderId,128) &&
+          request.resource.data.channel in ['general','introductions','showcase','off-topic'] &&
+          request.resource.data.reason in ['harassment','spam','privacy','unsafe'] &&
+          request.resource.data.sentAt is int;
+        allow update, delete: if false;
+      }
+    }
+    match /ardyInvites/{code} {
+      allow get: if signed();
+      allow list: if false;
+      allow create: if signed() && owner(request.resource.data.roomId) &&
+        request.resource.data.keys().hasOnly(['roomId','roomName','ownerId','active']) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        shortString(request.resource.data.roomName,48) &&
+        request.resource.data.active == true &&
+        code.size() >= 20 && code.size() <= 80;
+      allow update: if signed() && resource.data.ownerId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']) &&
+        request.resource.data.active is bool;
+      allow delete: if false;
+    }
+    match /ardyCalls/{callId} {
+      allow read: if signed() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if signed() && request.resource.data.fromUid == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['id','roomId','toUid','fromUid','fromName','video','createdAt','status','offer']) &&
+        request.resource.data.id == callId &&
+        shortString(request.resource.data.fromName,48) &&
+        request.resource.data.video is bool &&
+        request.resource.data.status == 'ringing' &&
+        request.resource.data.createdAt is int &&
+        request.resource.data.createdAt >= request.time.toMillis() - 300000 &&
+        request.resource.data.createdAt <= request.time.toMillis() + 300000 &&
+        room(request.resource.data.roomId).type == 'dm' &&
+        request.auth.uid in room(request.resource.data.roomId).memberIds &&
+        request.resource.data.toUid in room(request.resource.data.roomId).memberIds &&
+        request.resource.data.toUid != request.auth.uid &&
+        request.resource.data.offer.type == 'offer' &&
+        shortString(request.resource.data.offer.sdp,100000);
+      allow update: if signed() &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','answer']) &&
+        request.resource.data.status in ['accepted','ended','declined'] &&
+        (!('answer' in request.resource.data) ||
+          (request.resource.data.answer.type == 'answer' &&
+            shortString(request.resource.data.answer.sdp,100000) &&
+            (resource.data.toUid == request.auth.uid ||
+              request.resource.data.answer == resource.data.answer)));
+      allow delete: if false;
+      match /candidates/{candidateId} {
+        function participant() {
+          let call = get(/databases/$(database)/documents/ardyCalls/$(callId)).data;
+          return signed() && (call.fromUid == request.auth.uid || call.toUid == request.auth.uid);
+        }
+        allow read: if participant();
+        allow create: if participant() &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.keys().hasOnly(['uid','candidate','sdpMid','sdpMLineIndex','usernameFragment']) &&
+          shortString(request.resource.data.candidate,4096);
+        allow update, delete: if false;
+      }
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

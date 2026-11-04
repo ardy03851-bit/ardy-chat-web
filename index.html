@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#131416">
+  <meta name="description" content="Ardy is a place for real conversations. Chat, share, and spend time with your people.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ardy">
+  <meta property="og:title" content="Ardy · A little closer">
+  <meta property="og:description" content="A considered space for real conversations. For people, not bots.">
+  <title>Ardy · Your people, a little closer</title>
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preconnect" href="https://api.fontshare.com">
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#chat-content">Skip to conversation</a>
+  <div id="app">
+    <header class="topbar">
+      <a class="wordmark" href="./" aria-label="Ardy home">ardy<span>.</span></a>
+      <div class="top-divider"></div>
+      <span class="top-tagline">Good company. Real conversation.</span>
+      <div class="top-actions">
+        <span id="network-status" class="network-status"><span class="status-dot"></span> Online</span>
+        <button class="icon-button" data-action="search" aria-label="Search messages" title="Search messages (⌘ K)"><i data-lucide="search"></i></button>
+        <button class="icon-button" data-action="help" aria-label="Help and install app" title="Help & install"><i data-lucide="circle-help"></i></button>
+        <button id="login-top" class="google-button" data-action="login"><span class="google-g">G</span> <span>Continue with Google</span><i data-lucide="arrow-up-right"></i></button>
+        <button id="profile-top" class="avatar-button hidden" data-action="settings" aria-label="Your profile"></button>
+      </div>
+    </header>
+    <div class="workspace">
+      <nav class="rail" aria-label="Main navigation">
+        <div class="rail-upper">
+          <button class="rail-button active glass-icon" data-action="community" title="Your spaces" aria-label="Your spaces"><i data-lucide="messages-square"></i></button>
+          <button class="rail-button" data-action="dms" title="Direct messages" aria-label="Direct messages"><i data-lucide="message-circle"></i></button>
+          <button class="rail-button" data-action="saved" title="Saved messages" aria-label="Saved messages"><i data-lucide="bookmark"></i></button>
+          <div class="rail-line"></div>
+          <div id="space-shortcuts"></div>
+          <button class="rail-button add-space" data-action="new-space" title="Create or join a space" aria-label="Create or join a space"><i data-lucide="plus"></i></button>
+        </div>
+        <div class="rail-lower">
+          <button class="rail-button" data-action="install" title="Install Ardy" aria-label="Install Ardy"><i data-lucide="download"></i></button>
+          <button class="rail-button" data-action="settings" title="Settings" aria-label="Settings"><i data-lucide="settings-2"></i></button>
+        </div>
+      </nav>
+      <aside class="sidebar" id="sidebar">
+        <div class="space-header"><div class="space-monogram">a.</div><div><h2 id="space-title">The Lounge</h2><span id="space-subtitle">An open door. A good conversation.</span></div><button class="icon-button" data-action="space-info" aria-label="Space information" title="Space information"><i data-lucide="chevron-down"></i></button></div>
+        <div class="sidebar-scroll">
+          <button class="quick-search" data-action="search"><i data-lucide="search"></i><span>Find a conversation</span><kbd>⌘ K</kbd></button>
+          <button class="nav-item" data-action="overview"><i data-lucide="compass"></i><span>Start here</span><span class="small-dot"></span></button>
+          <div class="sidebar-section-head"><span id="channel-label">CONVERSATIONS</span><button class="icon-button" data-action="new-space" aria-label="New conversation" title="New conversation"><i data-lucide="plus"></i></button></div>
+          <nav id="channels" aria-label="Conversations"></nav>
+          <div id="dm-list"></div>
+          <div class="sidebar-section-head voice-heading"><span>A LITTLE MORE PERSONAL</span></div>
+          <button class="nav-item" data-action="voice"><i data-lucide="audio-lines"></i><span>Start a call</span><i class="end-icon" data-lucide="arrow-up-right"></i></button>
+          <div class="sidebar-note"><i data-lucide="headphones"></i><div><strong>Less scrolling.<br>More catching up.</strong><p>Take the conversation off the keyboard.</p></div></div>
+          <div class="sidebar-bottom-space"></div>
+          <div class="invite-card"><div class="invite-art"><i data-lucide="orbit"></i></div><h3>Better with your people.</h3><p>Make room for your friends.<br>There's always another seat.</p><button class="secondary-button" data-action="invite">Invite someone <i data-lucide="arrow-up-right"></i></button></div>
+        </div>
+        <div class="user-footer"><button id="user-avatar" class="avatar muted-avatar" data-action="settings" aria-label="Your profile">Y</button><div><strong id="user-name">Your space awaits</strong><span id="user-status">Sign in to join in</span></div><button class="icon-button" data-action="settings" aria-label="Account settings" title="Account settings"><i data-lucide="sliders-horizontal"></i></button></div>
+      </aside>
+      <main class="chat" id="chat-content" tabindex="-1">
+        <header class="chat-header">
+          <button class="icon-button mobile-menu" data-action="toggle-sidebar" aria-label="Open conversations" title="Open conversations"><i data-lucide="menu"></i></button>
+          <span class="channel-symbol"><i data-lucide="hash"></i></span>
+          <div class="conversation-title"><h1 id="channel-title">general</h1><span id="channel-description">A place for the everyday, and everything in between.</span></div>
+          <div class="chat-tools">
+            <button class="icon-button" data-action="voice" title="Voice call" aria-label="Voice call"><i data-lucide="phone"></i></button>
+            <button class="icon-button" data-action="video" title="Video call" aria-label="Video call"><i data-lucide="video"></i></button>
+            <div class="tool-divider"></div>
+            <button class="icon-button" data-action="members" title="People and details" aria-label="People and details" aria-expanded="true" id="members-toggle"><i data-lucide="panel-right"></i></button>
+          </div>
+        </header>
+        <div id="connection-banner" class="connection-banner hidden" role="status"></div>
+        <div id="preview-banner" class="preview-banner"><span><span class="small-dot"></span> Take a look around. Sign in when you're ready to say hello.</span><span class="preview-label">GUEST VIEW</span></div>
+        <section class="message-scroll" id="message-scroll" aria-label="Conversation history">
+          <div id="welcome" class="welcome">
+            <div class="cover"><img src="./assets/lounge-cover.webp" alt="A quiet walnut lounge overlooking the coast at dusk" width="1200" height="450" decoding="async"><div class="cover-shade"></div><span class="cover-eyebrow">YOUR PEOPLE. A LITTLE CLOSER.</span><div class="cover-title">Pull up a chair.</div><p>No algorithms. No noise.<br>Just a place to be together.</p><span class="cover-index">THE LOUNGE / 01</span></div>
+            <div class="welcome-intro"><div><span class="eyebrow">THIS IS THE BEGINNING OF SOMETHING GOOD</span><h2>A room for real conversation.</h2><p>Share a thought, a work in progress, or just how your day went.<br class="desktop-only"> The best conversations don't need a reason.</p></div><button class="welcome-arrow" data-action="login" aria-label="Join the conversation" title="Join the conversation"><i data-lucide="arrow-up-right"></i></button></div>
+            <div class="welcome-links">
+              <button data-action="login"><i data-lucide="message-square"></i><div><strong>Say your first hello</strong><span>Every connection starts somewhere.</span></div><i data-lucide="arrow-right"></i></button>
+              <button data-action="new-space"><i data-lucide="users-round"></i><div><strong>Bring your circle</strong><span>A private space, just for your people.</span></div><i data-lucide="arrow-right"></i></button>
+            </div>
+          </div>
+          <div class="history-divider" id="history-divider"><span>A fresh start</span></div>
+          <div id="messages" role="log" aria-label="Messages" aria-live="polite"></div>
+          <div id="empty-conversation" class="empty-conversation"><div class="system-avatar">a.</div><div><strong>A note from Ardy <span class="system-label">START HERE</span></strong><p>This space is for people, not bots. Sign in, invite someone, and make it yours.</p><p class="muted">Your next good conversation starts with a hello.</p></div></div>
+        </section>
+        <div class="composer-region">
+          <div id="typing-status" class="typing-status" aria-live="polite"></div>
+          <div id="reply-preview" class="reply-preview hidden"></div>
+          <div id="attachment-preview" class="attachment-preview hidden"></div>
+          <form id="composer" class="composer">
+            <label class="sr-only" for="message-input">Write a message</label>
+            <textarea id="message-input" rows="1" maxlength="4000" placeholder="Sign in to join the conversation" aria-label="Write a message"></textarea>
+            <div class="composer-toolbar"><div class="composer-left">
+              <button type="button" class="icon-button" data-action="attach" title="Attach images or files" aria-label="Attach images or files"><i data-lucide="plus"></i></button>
+              <button type="button" class="icon-button" data-action="image" title="Share an image" aria-label="Share an image"><i data-lucide="image"></i></button>
+              <button type="button" class="icon-button" data-action="reactions-help" title="Message reactions" aria-label="Message reactions"><i data-lucide="smile"></i></button>
+              <span class="composer-tip">A little thought goes a long way.</span>
+            </div><button class="send-button" id="send-button" type="submit" aria-label="Send message" title="Send message"><i data-lucide="arrow-up"></i></button></div>
+          </form>
+          <div class="composer-footnote"><span><i data-lucide="lock-keyhole"></i> Human connection. No AI in the conversation.</span><span><kbd>↵</kbd> to send <span class="footnote-gap"><kbd>⇧ ↵</kbd> for a new line</span></span></div>
+        </div>
+      </main>
+      <aside class="details" id="details">
+        <header class="details-header"><h2>In this space</h2><button class="icon-button" data-action="members" aria-label="Close details" title="Close details"><i data-lucide="x"></i></button></header>
+        <div class="details-content">
+          <div class="about-space"><span class="eyebrow">A PLACE TO BELONG</span><h3 id="details-space-name">The Lounge</h3><p id="details-space-description">For the long conversations, the quick hellos, and all the moments in between.</p><div class="space-privacy"><i data-lucide="globe-2"></i><span id="privacy-label">Community space · Sign-in required</span></div></div>
+          <div class="details-rule"></div>
+          <div class="detail-section-title"><h3>People</h3><span id="member-count">0</span></div>
+          <div id="members-list" class="members-list"><div class="people-empty"><i data-lucide="users-round"></i><p>Good company starts with you.</p><span>Sign in to see who's here.</span></div></div>
+          <button class="invite-link" data-action="invite"><i data-lucide="user-plus"></i> Invite your people <i data-lucide="arrow-up-right"></i></button>
+          <div class="details-rule"></div>
+          <button class="detail-row" data-action="media"><i data-lucide="images"></i><span>Shared media</span><i data-lucide="chevron-right"></i></button>
+          <button class="detail-row" data-action="saved"><i data-lucide="bookmark"></i><span>Saved for later</span><i data-lucide="chevron-right"></i></button>
+          <div class="etiquette"><span class="eyebrow">THE HOUSE RULE</span><p>Be the kind of person<br>you'd like to talk to.</p><span>Respect privacy. Be thoughtful.<br>Make everyone feel welcome.</span></div>
+          <button class="offline-card" data-action="offline"><i data-lucide="cloud-check"></i><div><strong>A little peace of mind.</strong><span>Visited conversations stay available offline on this device.</span></div></button>
+          <div class="details-footer"><span>MADE FOR REAL LIFE</span><span>ardy.</span></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+  <input type="file" id="file-input" class="hidden" multiple accept="image/*,application/pdf,text/plain,application/zip,audio/*,video/*">
+  <input type="file" id="image-input" class="hidden" multiple accept="image/*">
+  <dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog>
+  <div id="toast" role="status" class="toast hidden"></div>
+  <div id="call-panel" class="call-panel hidden" role="dialog" aria-modal="true" aria-labelledby="call-title">
+    <div class="call-inner"><span class="eyebrow">A LITTLE MORE PERSONAL</span><h2 id="call-title">Connecting</h2><p id="call-status">Starting your call…</p><div class="call-videos"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay muted playsinline></video><div id="call-avatar" class="call-avatar">a.</div></div><div class="call-controls"><button class="icon-button" data-action="toggle-mic" aria-label="Toggle microphone" title="Toggle microphone" aria-pressed="false"><i data-lucide="mic"></i></button><button class="icon-button" data-action="toggle-camera" aria-label="Toggle camera" title="Toggle camera" aria-pressed="false"><i data-lucide="video"></i></button><button class="end-call" data-action="end-call"><i data-lucide="phone-off"></i> End call</button></div></div>
+  </div>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

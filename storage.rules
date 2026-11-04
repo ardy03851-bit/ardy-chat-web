@@ -1,0 +1,25 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signed() { return request.auth != null; }
+    function member(rid) {
+      let room = firestore.get(/databases/(default)/documents/ardyRooms/$(rid)).data;
+      return signed() && (
+        room.public == true || room.ownerId == request.auth.uid ||
+        (room.type == 'dm' && request.auth.uid in room.memberIds) ||
+        firestore.exists(/databases/(default)/documents/ardyRooms/$(rid)/members/$(request.auth.uid))
+      );
+    }
+    match /ardy/{rid}/{uid}/{messageId}/{filename} {
+      allow read: if member(rid);
+      allow create: if signed() && request.auth.uid == uid && member(rid) &&
+        request.resource.size > 0 &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('(image/(jpeg|png|webp|gif|avif|heic|heif)|video/(mp4|webm|quicktime)|audio/.*|application/(pdf|zip)|text/plain)');
+      allow update: if false;
+      allow delete: if signed() && (request.auth.uid == uid ||
+        firestore.get(/databases/(default)/documents/ardyRooms/$(rid)).data.ownerId == request.auth.uid);
+    }
+    match /{path=**} { allow read, write: if false; }
+  }
+}
