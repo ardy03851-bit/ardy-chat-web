@@ -20,6 +20,15 @@ service firebase.storage {
       allow delete: if signed() && (request.auth.uid == uid ||
         firestore.get(/databases/(default)/documents/ardyRooms/$(rid)).data.ownerId == request.auth.uid);
     }
+    match /ardy-profiles/{uid}/{kind}/{filename} {
+      allow read: if signed();
+      allow create: if signed() && request.auth.uid == uid &&
+        kind in ['avatar','banner'] && request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)');
+      allow update: if false;
+      allow delete: if signed() && request.auth.uid == uid;
+    }
     match /{path=**} { allow read, write: if false; }
   }
 }

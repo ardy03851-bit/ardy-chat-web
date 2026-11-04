@@ -1,11 +1,29 @@
 # Ardy
 
-A human-to-human chat app with a charcoal, copper, and blue-glass interface. Built as a static `index.html` app with modular JavaScript and CSS, Firebase, WebRTC, and a service worker.
+A human-to-human chat app with a copper-and-ink interface. Built as a static `index.html` app with modular JavaScript and CSS, Firebase, WebRTC, and a service worker. Version 1.1 adds a reference-led redesign, live profile studio, richer search, and device preferences.
 
 **Public app:** [Open Ardy](https://ardy03851-bit.github.io/ardy-chat-web/)  
 **Source code:** [ardy-chat-web](https://github.com/ardy03851-bit/ardy-chat-web)
 
 The interface is published independently of Firebase activation. Check the production setup below before inviting people: the client configuration alone does not activate Google OAuth, live messages, or uploads.
+
+## New in version 1.1
+
+- **Profile studio:** live previews, uploaded avatars and banners, six gradient banners, custom accent colors, circular or soft-square avatars, three frames, editorial or sans-serif names, and an optional slow-light effect.
+- **Personal identity:** a 500-character bio, pronouns, status, availability, location, HTTPS website, six interests, public profile cards, and profile-to-DM links. Guest profiles are clearly labeled local previews; only authenticated users can publish.
+- **Device preferences:** Copper, Obsidian, Sage, and Rose palettes; message text sizes; compact density; reduced motion; Enter-to-send behavior; and message notification toggles. System reduced-motion preferences are always respected.
+- **Search and composition:** `from:me`, `from:"Display Name"`, `has:image`, `has:file`, `has:link`, `after:YYYY-MM-DD`, and `before:YYYY-MM-DD`; bold, inline-code, and strikethrough helpers; per-account, per-channel drafts; and jump to latest. Search covers the latest 100 loaded messages, not the whole server history.
+- **Reliability:** guarded account/channel navigation, stable reaction listeners, drafts preserved while uploads finish, mutually exclusive tablet drawers, a mobile-safe publish bar, development SDK reuse, fingerprinted offline assets, and separately cached Firebase/icon bundles.
+
+Profile drafts stay on the device until explicitly published. Invisible mode hides active presence and typing in this interface; it is a display preference, not a server-side privacy boundary. Do Not Disturb declines incoming calls.
+
+### Upgrade the backend before publishing profiles
+
+Deploy both `firestore.rules` and `storage.rules` from this version before using the new publisher. New profile fields are optional and old four-field profiles remain valid, but the previous rules intentionally reject new fields and `ardy-profiles/{uid}/{avatar|banner}/...` uploads. Profile images are authenticated, owner-created, image-only uploads limited to 5 MB after browser-side rasterization; uploaded files cannot be overwritten.
+
+The available Firebase connection exposes document operations, not Authentication domain/provider settings or rules deployment. Production Google sign-in is still blocked by `auth/unauthorized-domain`; authorize `ardy03851-bit.github.io`, confirm the Google provider, and publish the rules in the existing `ardy-chat` Firebase project. Do not enable paid billing automatically, and review/merge the rules if that project serves other applications.
+
+See `FLOWS.md` for the regression inventory, `DESIGN.md` for the reference-led direction, and `QA.md` for verification scope. Browser tests used local Firebase emulators and synthetic media devices, not a production multi-user session.
 
 ## Features
 

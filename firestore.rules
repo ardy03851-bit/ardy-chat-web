@@ -13,15 +13,37 @@ service cloud.firestore {
     }
     function owner(rid) { return signed() && room(rid).ownerId == request.auth.uid; }
     function shortString(value, max) { return value is string && value.size() <= max; }
-    function validPhoto(value) { return shortString(value, 2048) && (value == '' || value.matches('https://.*')); }
+    function validPhoto(value) { return shortString(value, 2048) && (value == '' || value.matches('https://.*') || value.matches('http://127.0.0.1:9199/.*')); }
     function inviteValid(rid, code) {
       let invite = get(/databases/$(database)/documents/ardyInvites/$(code)).data;
       return invite.active == true && invite.roomId == rid && room(rid).inviteCode == code;
     }
     function validProfile(data) {
-      return data.keys().hasOnly(['uid','name','photoURL','bio']) &&
+      return data.keys().hasOnly(['uid','name','photoURL','bio','pronouns','status','availability','location','website','interests','accent','banner','bannerURL','avatarShape','frame','nameStyle','effect']) &&
         data.uid == request.auth.uid && shortString(data.name,48) &&
-        data.name.size() > 0 && validPhoto(data.photoURL) && shortString(data.bio,160);
+        data.name.size() > 0 && validPhoto(data.photoURL) && shortString(data.bio,500) &&
+        (!('pronouns' in data) || shortString(data.pronouns,32)) &&
+        (!('status' in data) || shortString(data.status,80)) &&
+        (!('location' in data) || shortString(data.location,60)) &&
+        (!('website' in data) || (shortString(data.website,2048) && (data.website == '' || data.website.matches('https://.*')))) &&
+        (!('availability' in data) || data.availability in ['online','away','busy','invisible']) &&
+        (!('accent' in data) || (data.accent is string && data.accent.matches('#[0-9a-fA-F]{6}'))) &&
+        (!('banner' in data) || data.banner in ['copper','ember','ocean','forest','moon','rose']) &&
+        (!('bannerURL' in data) || validPhoto(data.bannerURL)) &&
+        (!('avatarShape' in data) || data.avatarShape in ['circle','squircle']) &&
+        (!('frame' in data) || data.frame in ['none','ring','glow']) &&
+        (!('nameStyle' in data) || data.nameStyle in ['sans','serif']) &&
+        (!('effect' in data) || data.effect in ['none','aurora']) &&
+        (!('interests' in data) || validInterests(data.interests));
+    }
+    function validInterests(items) {
+      return items is list && items.size() <= 6 &&
+        (items.size() < 1 || shortString(items[0],24)) &&
+        (items.size() < 2 || shortString(items[1],24)) &&
+        (items.size() < 3 || shortString(items[2],24)) &&
+        (items.size() < 4 || shortString(items[3],24)) &&
+        (items.size() < 5 || shortString(items[4],24)) &&
+        (items.size() < 6 || shortString(items[5],24));
     }
     match /ardyUsers/{userId} {
       allow get: if signed();
@@ -89,13 +111,15 @@ service cloud.firestore {
           validMember(request.resource.data,userId);
         allow delete: if signed() && (request.auth.uid == userId || owner(rid));
         function validMember(data,userId) {
-          return data.keys().hasOnly(['uid','name','photoURL','lastSeen','typingAt','typingChannel','inviteCode']) &&
+          return data.keys().hasOnly(['uid','name','photoURL','lastSeen','typingAt','typingChannel','inviteCode','availability','status']) &&
             data.uid == userId && shortString(data.name,48) &&
             validPhoto(data.photoURL) && data.lastSeen is int &&
             data.lastSeen <= request.time.toMillis() + 300000 &&
             data.typingAt is int && data.typingAt <= request.time.toMillis() + 300000 &&
             data.typingChannel in ['general','introductions','showcase','off-topic'] &&
-            (!('inviteCode' in data) || shortString(data.inviteCode,80));
+            (!('inviteCode' in data) || shortString(data.inviteCode,80)) &&
+            (!('availability' in data) || data.availability in ['online','away','busy','invisible']) &&
+            (!('status' in data) || shortString(data.status,80));
         }
       }
       match /channels/{channelId}/messages/{messageId} {

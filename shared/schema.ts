@@ -4,13 +4,27 @@ export interface Profile {
   name: string;
   photoURL: string;
   bio: string;
+  // Additive: all fields below are optional for existing four-field profiles.
+  pronouns?: string;
+  status?: string;
+  availability?: "online" | "away" | "busy" | "invisible";
+  location?: string;
+  website?: string;
+  interests?: string[];
+  accent?: string;
+  banner?: "copper" | "ember" | "ocean" | "forest" | "moon" | "rose";
+  bannerURL?: string;
+  avatarShape?: "circle" | "squircle";
+  frame?: "none" | "ring" | "glow";
+  nameStyle?: "sans" | "serif";
+  effect?: "none" | "aurora";
 }
 export interface Room {
   name: string;
   description: string;
   ownerId: string;
   public: boolean;
-  type: 'community' | 'group' | 'dm';
+  type: "community" | "group" | "dm";
   memberIds: string[];
   inviteCode: string;
 }
