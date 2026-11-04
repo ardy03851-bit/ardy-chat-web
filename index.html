@@ -49,7 +49,7 @@
         </div>
       </nav>
       <aside class="sidebar" id="sidebar">
-        <div class="space-header"><div class="space-monogram">a.</div><div><h2 id="space-title">The Lounge</h2><span id="space-subtitle">An open door. A good conversation.</span></div><button class="icon-button" data-action="space-info" aria-label="Space information" title="Space information"><i data-lucide="chevron-down"></i></button></div>
+        <div class="space-header"><div class="space-monogram">a.</div><div><h2 id="space-title">The Lounge</h2><span id="space-subtitle">An open door. A good conversation.</span></div><button class="icon-button" data-action="space-info" aria-label="Space information" title="Space information"><i data-lucide="chevron-down"></i></button><button class="icon-button sidebar-close" data-action="toggle-sidebar" aria-label="Close conversations" title="Close conversations"><i data-lucide="x"></i></button></div>
         <div class="sidebar-scroll">
           <button class="quick-search" data-action="search"><i data-lucide="search"></i><span>Find a conversation</span><kbd>⌘ K</kbd></button>
           <button class="nav-item" data-action="overview"><i data-lucide="compass"></i><span>Start here</span><span class="small-dot"></span></button>
@@ -66,7 +66,7 @@
       </aside>
       <main class="chat" id="chat-content" tabindex="-1">
         <header class="chat-header">
-          <button class="icon-button mobile-menu" data-action="toggle-sidebar" aria-label="Open conversations" title="Open conversations"><i data-lucide="menu"></i></button>
+          <button class="icon-button mobile-menu" id="sidebar-toggle" data-action="toggle-sidebar" aria-label="Open conversations" aria-controls="sidebar" aria-expanded="false" title="Open conversations"><i data-lucide="menu"></i></button>
           <span class="channel-symbol"><i data-lucide="hash"></i></span>
           <div class="conversation-title"><h1 id="channel-title">general</h1><span id="channel-description">A place for the everyday, and everything in between.</span></div>
           <div class="chat-tools">

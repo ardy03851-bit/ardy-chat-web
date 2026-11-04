@@ -1,14 +1,15 @@
-import { createIcons, icons } from 'lucide';
+import { createIcons, ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Bookmark, ChevronDown, ChevronRight, CircleHelp, Cloud as CloudCheck, Compass, Copy, Download, File as FileIcon, Flag, Globe2, Hand, HardDrive, Hash, Headphones, Heart, Image, Images, Layers2, LockKeyhole, Menu, MessageCircle, MessageSquare, MessagesSquare, Mic, Orbit, PanelRight, Pencil, Phone, PhoneOff, Plus, Reply, Search, Settings2, SlidersHorizontal, Smile, SquarePen, Trash2, UserPlus, UsersRound, Video, X } from 'lucide';
 import { doc, collection, getDoc, getDocFromServer, getDocs, onSnapshot, query, where, orderBy, limit } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { auth, db, storage, login, onAuthStateChanged, signOut, write, cacheGet, cacheSet, clearDeviceHistory } from './firebase.js';
 import { startCall, acceptCall, watchIncomingCalls, endCall, toggleMic, toggleCamera } from './calls.js';
 
 const $ = selector => document.querySelector(selector);
+const icons = { ArrowRight, ArrowUp, ArrowUpRight, AudioLines, Bookmark, ChevronDown, ChevronRight, CircleHelp, CloudCheck, Compass, Copy, Download, File: FileIcon, Flag, Globe2, Hand, HardDrive, Hash, Headphones, Heart, Image, Images, Layers2, LockKeyhole, Menu, MessageCircle, MessageSquare, MessagesSquare, Mic, Orbit, PanelRight, Pencil, Phone, PhoneOff, Plus, Reply, Search, Settings2, SlidersHorizontal, Smile, SquarePen, Trash2, UserPlus, UsersRound, Video, X };
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => crypto.randomUUID();
 const state = {
-  user:null, profile:null, roomId:'lounge', channel:'general', view:'community',
+  user:null, profile:null, offlineArchive:false, roomId:'lounge', channel:'general', view:'community',
   room:{name:'The Lounge',description:'For the long conversations, the quick hellos, and all the moments in between.',public:true,type:'community',ownerId:'system'},
   messages:[], members:[], rooms:[], dms:[], attachments:[], reply:null,
   unsub:[], globalUnsub:[], sending:false, muted:false, compact:false, search:'',
@@ -21,6 +22,8 @@ const channels = [
   ['off-topic','Follow the conversation wherever it takes you.']
 ];
 function iconsNow(){ createIcons({icons,attrs:{'aria-hidden':'true'}}); }
+function setSidebar(open){$('#sidebar').classList.toggle('sidebar-open',open);$('#sidebar-toggle').setAttribute('aria-expanded',String(open));}
+function syncDetails(){const details=$('#details');$('#members-toggle').setAttribute('aria-expanded',String(!details.classList.contains('hidden')&&(innerWidth>1240||details.classList.contains('details-open'))));}
 function toast(message){ $('#toast').textContent=message; $('#toast').classList.remove('hidden');clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>$('#toast').classList.add('hidden'),4500); }
 function safeURL(value,{image=false}={}){
   try { const u=new URL(value); if(u.protocol==='https:' || (u.protocol==='http:' && ['localhost','127.0.0.1'].includes(u.hostname))) return u.href; if(image&&u.protocol==='blob:') return u.href; } catch {}
@@ -53,7 +56,7 @@ function connectionError(error){
   $('#connection-banner').textContent=state.backendError;
   $('#connection-banner').classList.remove('hidden');
 }
-function ensureUser(){if(!state.user){openLogin();return false;}if(!navigator.onLine){toast('You’re offline. You can read visited conversations, but you can’t send or make changes.');return false;}return true;}
+function ensureUser(){if(!navigator.onLine){toast('You’re offline. You can read visited conversations, but you can’t send or make changes.');return false;}if(!state.user||state.offlineArchive){openLogin();return false;}return true;}
 function modal(title,body){
   $('#modal-content').innerHTML=`<header class="modal-header"><h2 id="modal-title">${esc(title)}</h2><button class="icon-button" data-action="close-modal" aria-label="Close dialog" title="Close dialog"><i data-lucide="x"></i></button></header><div class="modal-body">${body}<div id="modal-error" class="modal-error hidden" role="alert"></div></div>`;
   if(!$('#modal').open)$('#modal').showModal();iconsNow();
@@ -125,11 +128,14 @@ function attachmentHTML(a){
   return `<a class="attachment-file" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><i data-lucide="file"></i><div>${esc(a.name)}<small>${formatSize(a.size)} · Open file</small></div><i data-lucide="arrow-up-right"></i></a>`;
 }
 function formatSize(n){return n>1048576?`${(n/1048576).toFixed(1)} MB`:`${Math.max(1,Math.round(n/1024))} KB`;}
+let typingExpiry;
 function renderMembers(){
   $('#member-count').textContent=String(state.members.length);
   $('#members-list').innerHTML=state.members.length?state.members.map(m=>`<button class="member-row" data-action="person" data-id="${esc(m.id)}">${avatar(m)}<div><strong>${esc(m.name)}${m.id===state.user?.uid?' (you)':''}</strong><span>${Date.now()-m.lastSeen<90000?'Around now':'Member'}</span></div><span class="presence-dot ${Date.now()-m.lastSeen<90000?'online':''}"></span></button>`).join(''):`<div class="people-empty"><i data-lucide="users-round"></i><p>Good company starts with you.</p><span>${state.user?'Invite someone to settle in.':'Sign in to see who’s here.'}</span></div>`;
-  const typing=state.members.filter(m=>m.id!==state.user?.uid&&m.typingChannel===state.channel&&Date.now()-m.typingAt<7000);
+  const typing=navigator.onLine?state.members.filter(m=>m.id!==state.user?.uid&&m.typingChannel===state.channel&&Date.now()-m.typingAt<7000):[];
   $('#typing-status').textContent=typing.length?`${typing.slice(0,2).map(m=>m.name).join(' and ')} ${typing.length===1?'is':'are'} typing…`:'';
+  clearTimeout(typingExpiry);
+  if(typing.length)typingExpiry=setTimeout(renderMembers,Math.max(100,Math.min(...typing.map(m=>m.typingAt+7000-Date.now()))+30));
   iconsNow();
 }
 const messagePath=id=>`ardyRooms/${state.roomId}/channels/${state.channel}/messages${id?'/'+id:''}`;
@@ -187,7 +193,7 @@ async function openRoom(id,channel='general'){
     else if(state.user&&navigator.onLine){try{const snap=await getDocFromServer(doc(db,'ardyRooms',id));if(!snap.exists())throw new Error('That space could not be found.');state.room={id,...snap.data()};state.view=state.room.type==='dm'?'dms':'community';}catch(e){showError(e);return openRoom('lounge');}}
   }
   $('#message-input').value=state.draftMap.get(`${id}:${channel}`)||'';
-  $('#sidebar').classList.remove('sidebar-open');
+  setSidebar(false);
   await subscribeRoom();
 }
 async function sendMessage(event){
@@ -388,9 +394,9 @@ async function action(name,button){
     case 'login': return state.user?$('#message-input').focus():openLogin();
     case 'google-login':return signIn();
     case 'close-modal':return $('#modal').close();
-    case 'toggle-sidebar':return $('#sidebar').classList.toggle('sidebar-open');
+    case 'toggle-sidebar':return setSidebar(!$('#sidebar').classList.contains('sidebar-open'));
     case 'community':return openRoom('lounge');
-    case 'dms':if(!ensureUser())return;state.view='dms';renderChannels();if(innerWidth<=700)$('#sidebar').classList.add('sidebar-open');return;
+    case 'dms':if(!state.user)return openLogin();state.view='dms';renderChannels();if(innerWidth<=700)setSidebar(true);return;
     case 'channel':return openRoom(state.roomId,button.dataset.id);
     case 'open-room':return openRoom(id);
     case 'overview':if(state.roomId!=='lounge'||state.channel!=='general')await openRoom('lounge');$('#welcome').classList.remove('hidden');$('#message-scroll').scrollTo({top:0,behavior:'smooth'});return;
@@ -478,7 +484,8 @@ $('#message-input').addEventListener('input',event=>{
   if(state.user&&Date.now()-state.lastTyping>3000){state.lastTyping=Date.now();updatePresence(true);}
 });
 document.addEventListener('input',event=>{if(event.target.id==='message-search')searchResults(event.target.value);});
-document.addEventListener('keydown',event=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();search();}if(event.key==='Escape'){$('#sidebar').classList.remove('sidebar-open');$('#details').classList.remove('details-open');}});
+document.addEventListener('keydown',event=>{if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();search();}if(event.key==='Escape'){setSidebar(false);$('#details').classList.remove('details-open');syncDetails();}});
+window.addEventListener('resize',syncDetails);
 for(const id of ['file-input','image-input'])$('#'+id).addEventListener('change',event=>{addFiles(event.target.files);event.target.value='';});
 $('#modal').addEventListener('click',event=>{if(event.target===$('#modal')){const r=$('#modal').getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)$('#modal').close();}});
 let dragDepth=0;
@@ -490,13 +497,21 @@ document.addEventListener('paste',e=>{if(e.target===$('#message-input')&&e.clipb
 function updateNetwork(){
   const online=navigator.onLine;
   $('#network-status').classList.toggle('offline',!online);
-  $('#network-status').innerHTML=`<span class="status-dot"></span> ${online?'Online':'Offline · Read-only'}`;
+  $('#network-status').innerHTML=`<span class="status-dot"></span><span>${online?'Online':'Offline<span class="network-extra"> · Read-only</span>'}</span>`;
   if(!online){$('#connection-banner').textContent='You’re offline. Your visited conversations are here to read. Sending, uploads, and calls will return when you reconnect.';$('#connection-banner').classList.remove('hidden');}
   else if(!state.backendError)$('#connection-banner').classList.add('hidden');
   renderRoom();
 }
-window.addEventListener('offline',()=>{updateNetwork();endCall();});
-window.addEventListener('online',()=>{updateNetwork();if(state.user)subscribeRoom();});
+window.addEventListener('offline',()=>{updateNetwork();renderUser();renderMembers();restoreOfflineArchive();endCall();});
+window.addEventListener('online',async()=>{
+  updateNetwork();
+  if(state.offlineArchive){
+    await auth.authStateReady();
+    if(!auth.currentUser){state.user=null;state.profile=null;state.offlineArchive=false;state.messages=[];state.members=[];state.rooms=[];state.dms=[];await cacheSet('active-profile',null);renderUser();renderMessages();renderMembers();openLogin();}
+    return;
+  }
+  if(state.user){await subscribeGlobal();await subscribeRoom();}
+});
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();state.installPrompt=e;});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){updatePresence();renderMembers();}});
 setInterval(()=>{updatePresence();renderMembers();},30000);
@@ -505,7 +520,7 @@ function renderUser(){
   $('#login-top').classList.toggle('hidden',!!p);$('#profile-top').classList.toggle('hidden',!p);
   $('#profile-top').innerHTML=p?avatar(p):'';
   $('#user-name').textContent=p?p.name:'Your space awaits';
-  $('#user-status').textContent=p?'Here for good company':'Sign in to join in';
+  $('#user-status').textContent=p?(!navigator.onLine?'Offline · Saved on this device':'Here for good company'):'Sign in to join in';
   $('#user-avatar').innerHTML=p?(p.photoURL?`<img src="${esc(safeURL(p.photoURL))}" alt="">`:esc(initials(p.name))):'Y';
   renderRoom();
 }
@@ -513,6 +528,7 @@ async function subscribeGlobal(){
   state.globalUnsub.forEach(fn=>fn());state.globalUnsub=[];
   const userId=state.user.uid;
   state.rooms=await cacheGet(`${userId}:rooms`)||[];state.dms=await cacheGet(`${userId}:dms`)||[];renderChannels();
+  if(!navigator.onLine)return;
   state.globalUnsub.push(onSnapshot(collection(db,'ardyUsers',userId,'rooms'),snap=>{
     state.rooms=snap.docs.map(d=>({id:d.id,...d.data()}));cacheSet(`${userId}:rooms`,state.rooms);renderChannels();
   },connectionError));
@@ -525,9 +541,27 @@ async function subscribeGlobal(){
     modal(`${call.fromName} is calling.`,`<p>A ${call.video?'video':'voice'} call, just for you. Accepting shares your ${call.video?'camera and microphone':'microphone'} with the caller.</p><button class="primary-button full-width" data-action="accept-call"><i data-lucide="phone"></i> Answer call</button><button class="secondary-button full-width" data-action="decline-call">Not right now</button>`);
   }));
 }
+let offlineRestore;
+async function restoreOfflineArchive(){
+  if(navigator.onLine||state.user&&!state.offlineArchive)return;
+  if(offlineRestore)return offlineRestore;
+  offlineRestore=(async()=>{
+    const profile=await cacheGet('active-profile');
+    if(!profile?.uid||navigator.onLine||state.user&&!state.offlineArchive)return;
+    // This is a local archive identity, never an authenticated Firebase user.
+    // ensureUser and write both independently prevent archive identities sending.
+    state.user={uid:profile.uid};state.profile=profile;state.offlineArchive=true;
+    renderUser();await subscribeGlobal();await subscribeRoom({scroll:true});
+  })();
+  try{await offlineRestore;}finally{offlineRestore=null;}
+}
 onAuthStateChanged(auth,async user=>{
-  if(!user){state.user=null;state.profile=null;clearRoomListeners();state.globalUnsub.forEach(fn=>fn());state.globalUnsub=[];state.rooms=[];state.dms=[];state.messages=[];state.members=[];renderUser();renderMessages();renderMembers();return;}
-  state.user=user;
+  if(!user){
+    if(!navigator.onLine){await restoreOfflineArchive();return;}
+    state.user=null;state.profile=null;state.offlineArchive=false;await cacheSet('active-profile',null);
+    clearRoomListeners();state.globalUnsub.forEach(fn=>fn());state.globalUnsub=[];state.rooms=[];state.dms=[];state.messages=[];state.members=[];renderUser();renderMessages();renderMembers();return;
+  }
+  state.user=user;state.offlineArchive=false;
   state.profile={uid:user.uid,name:(user.displayName||'Member').slice(0,48),photoURL:user.photoURL||'',bio:''};
   try{
     if(navigator.onLine){
@@ -536,12 +570,14 @@ onAuthStateChanged(auth,async user=>{
       else await write(`ardyUsers/${user.uid}`,state.profile);
     }else{const cached=await cacheGet(`${user.uid}:profile`);if(cached)state.profile=cached;}
     await cacheSet(`${user.uid}:profile`,state.profile);
+    await cacheSet('active-profile',state.profile);
     renderUser();await subscribeGlobal();await subscribeRoom({scroll:true});
     const code=new URLSearchParams(location.search).get('invite');
     if(code&&navigator.onLine)await joinSpace(null,code);
   }catch(error){renderUser();connectionError(error);}
 });
-iconsNow();renderChannels();renderMembers();updateNetwork();
+iconsNow();renderChannels();renderMembers();updateNetwork();syncDetails();
+restoreOfflineArchive();
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
   try{if(window.self===window.top&&!import.meta.env.DEV)navigator.serviceWorker.register(new URL('sw.js',document.baseURI),{scope:new URL('./',document.baseURI).pathname}).catch(()=>{});}catch{}
 }

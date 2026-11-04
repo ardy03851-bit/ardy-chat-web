@@ -1,5 +1,5 @@
-const VERSION='ardy-shell-v1.0.0';
-const MEDIA='ardy-media-v1';
+const VERSION='ardy-chat-web-shell-v1.0.0';
+const MEDIA='ardy-chat-web-media-v1';
 const ROOT=new URL('./',self.location.href);
 const core=['./','./index.html','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png','./assets/lounge-cover.webp'];
 self.addEventListener('install',event=>{
@@ -15,7 +15,7 @@ self.addEventListener('install',event=>{
   })());
 });
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
-  for(const key of await caches.keys())if(key.startsWith('ardy-shell-')&&key!==VERSION)await caches.delete(key);
+  for(const key of await caches.keys())if(key.startsWith('ardy-chat-web-shell-')&&key!==VERSION)await caches.delete(key);
   await self.clients.claim();
 })()));
 self.addEventListener('message',event=>{

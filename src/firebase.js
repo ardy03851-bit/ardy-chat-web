@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, connectAuthEmulator } from 'firebase/auth';
+import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence, browserPopupRedirectResolver, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, connectAuthEmulator } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, connectFirestoreEmulator, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 
@@ -14,12 +14,14 @@ export const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 let isolated = false;
 try { isolated = window.self === window.top; } catch { /* Cross-origin preview. */ }
-export const auth = initializeAuth(app, { persistence: isolated ? [indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence] : inMemoryPersistence });
+export const auth = initializeAuth(app, { persistence: isolated ? [indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence] : inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
 export const db = initializeFirestore(app, {
   localCache: isolated ? persistentLocalCache({ tabManager: persistentMultipleTabManager() }) : memoryLocalCache()
 });
 export const storage = getStorage(app);
-export const emulator = import.meta.env.DEV && new URLSearchParams(location.search).has('emulator');
+// Production hosts can never select the emulators. The loopback exception lets
+// us test the exact built PWA, including offline boot, against local test data.
+export const emulator = (import.meta.env.DEV || location.hostname === '127.0.0.1') && new URLSearchParams(location.search).has('emulator');
 if (emulator) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
