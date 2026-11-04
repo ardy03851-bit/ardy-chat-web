@@ -8,6 +8,7 @@ permissions:
 jobs:
   rules:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,4 +20,32 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci
+      - name: Cache Firebase emulator binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: ${{ runner.os }}-firebase-emulators-${{ hashFiles('package-lock.json') }}
+      - name: Prepare emulator binaries
+        shell: bash
+        run: |
+          for emulator in firestore storage; do
+            prepared=0
+            for attempt in 1 2 3; do
+              if ./node_modules/.bin/firebase "setup:emulators:$emulator" --debug; then
+                prepared=1
+                break
+              fi
+            done
+            if [ "$prepared" != 1 ]; then exit 1; fi
+          done
       - run: npm run test:rules
+      - name: Preserve emulator diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-diagnostics
+          if-no-files-found: ignore
+          path: |
+            firebase-debug.log
+            firestore-debug.log
+            storage-debug.log
