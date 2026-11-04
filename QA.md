@@ -13,6 +13,7 @@ Verified on 4 November 2026. Functional multi-user tests used Firebase emulators
 - **Calls:** two local accounts completed a video call with live remote audio/video tracks. Mute/camera toggles, synchronized hangup, and voice-call decline were checked with synthetic devices.
 - **Offline:** the production build installed its service worker with all split JavaScript chunks. Offline reload and a new offline tab restored cached identity/conversations; composer/send were disabled, calls were guarded, and reconnection produced zero queued message writes. Sign-out left no archived active profile.
 - **Visual:** desktop, tablet, and phone screenshots were reviewed. Copper gradients, glow, serif headlines, and metallic borders are intentional reference requirements, not exemptions from overflow, contrast, or console checks. The initially clipped mobile save bar and tablet drawer covering Send were found and fixed.
+- **Live release:** the public Pages build served the expected final CSS, allowed guest profile customization and saved drafts across desktop/mobile layouts, and produced no page errors. Google login reached Google's real account sign-in page; the earlier unauthorized-domain error did not reproduce. No real-account login or production profile publication was completed. Both Pages and security-test workflows passed for the released application code.
 
 No physical iPad, Safari, background calling, TURN relay, or production multi-user session was tested in this pass. The baseline checks below record the original feature suite.
 
@@ -31,7 +32,7 @@ No physical iPad, Safari, background calling, TURN relay, or production multi-us
 
 ## Release gates and limitations
 
-- **Production Firebase:** Actual Google OAuth, authorized domains, published rules, the connected Admin tool’s project association, and Storage availability require Console verification. Emulator tests do not certify those live settings.
+- **Production Firebase:** The Google OAuth entry point is reachable, but completed OAuth, published rules, the connected Admin tool’s project association, and Storage availability still require verification. Emulator tests do not certify those live settings.
 - **Calling networks:** Testing used synthetic devices on the same test machine. No real-device microphone/camera or restrictive-network certification is claimed. STUN is configured; TURN is not.
 - **iPadOS:** Responsive layouts, PWA metadata, Home Screen icons, and safe-area styling are included. A physical iPad and Safari installation have not been tested.
 - **Not tested exhaustively:** Paste/drop combinations, every supported media MIME type, four simultaneous uploads, browser storage eviction, long-running offline retention, expired-call timing, and every permission-denial path.
