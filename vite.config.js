@@ -9,7 +9,13 @@ export default defineConfig({
     generateBundle(_options, bundle) {
       const source = readFileSync(new URL('./public/sw.js', import.meta.url), 'utf8');
       const fingerprint = createHash('sha256').update(
-        Object.keys(bundle).sort().join('|') + source
+        Object.keys(bundle).sort().join('|') + source +
+        readFileSync(new URL('./index.html', import.meta.url), 'utf8') +
+        readFileSync(new URL('./public/manifest.webmanifest', import.meta.url), 'utf8') +
+        createHash('sha256').update(readFileSync(new URL('./public/assets/lounge-cover.webp', import.meta.url))).digest('hex') +
+        ['icon-192.png','icon-512.png','apple-touch-icon.png'].map(
+          name => createHash('sha256').update(readFileSync(new URL(`./public/icons/${name}`, import.meta.url))).digest('hex')
+        ).join('|')
       ).digest('hex').slice(0, 12);
       this.emitFile({
         type: 'asset',

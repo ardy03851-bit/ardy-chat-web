@@ -13,6 +13,7 @@ dialog{position:fixed;inset:0;margin:auto;width:min(520px,calc(100% - 32px));max
 .sidebar-scroll>*{flex-shrink:0}.sidebar-scroll>.sidebar-bottom-space{flex-shrink:1}.chat-tools .icon-button[aria-expanded=true]{color:#d6b097}
 .rail{padding-bottom:max(var(--space-4),env(safe-area-inset-bottom))}.user-footer{padding-bottom:max(var(--space-3),env(safe-area-inset-bottom))}
 .sidebar-close{display:none}
+@media(pointer:coarse){#app button.icon-button,#app .send-button,#app .avatar-button,#modal button.icon-button{width:44px;min-width:44px;height:44px;min-height:44px}#app .google-button,#modal .google-button,#app .reaction-button{min-height:44px}#app .message-actions{flex-wrap:wrap;max-width:100%}}
 @media(max-width:1240px){.details{top:calc(76px + env(safe-area-inset-top))}}
 @media(max-width:700px){.sidebar,.details{top:calc(64px + env(safe-area-inset-top))}.network-extra{display:none}.space-header>.icon-button[data-action=space-info]{display:none}.sidebar-close{display:flex;min-width:44px;width:44px;height:44px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
