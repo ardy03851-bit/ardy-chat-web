@@ -39,13 +39,14 @@ function docsOrigin() {
     : "https://firestore.googleapis.com";
   return `${origin}/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/ardyMedia/`;
 }
-function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+async function blobToBase64(blob) {
+  // arrayBuffer() is more reliable than FileReader for files restored from
+  // IndexedDB (notably Safari/iPadOS).
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
 }
 function base64ToBytes(value) {
   const binary = atob(value);
@@ -55,13 +56,22 @@ function base64ToBytes(value) {
 }
 
 /** Upload a File/Blob and resolve to its public Ardy media link. */
+function randomId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
 export async function uploadMedia(file, { name = file.name || "file" } = {}) {
   if (!file?.size) throw new Error("Empty files cannot be uploaded.");
   if (file.size > MAX_MEDIA_BYTES)
     throw new Error("That file is too large. The limit is 10 MB.");
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in to continue.");
-  const id = crypto.randomUUID().replaceAll("-", "");
+  try {
+    file = new Blob([await file.arrayBuffer()], { type: file.type });
+  } catch {
+    throw new Error("That file couldn’t be read anymore. Choose it again and retry.");
+  }
+  const id = randomId();
   const chunks = Math.ceil(file.size / CHUNK_BYTES);
   await write(`ardyMedia/${id}`, {
     ownerId: user.uid,

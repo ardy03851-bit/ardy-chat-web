@@ -355,7 +355,17 @@ async function saveProfile(event) {
     feedback("Your profile is published. Looking like you.");
     updatePreview();
   } catch (error) {
-    hooks.showError(error);
+    if (/couldn’t be read/.test(error?.message || "")) {
+      // A stale image restored from this device; drop it so a retry works.
+      draft.avatarFile = draft.bannerFile = null;
+      for (const field of ["photoURL", "bannerURL"])
+        if (draft.values[field]?.startsWith("blob:")) draft.values[field] = "";
+      releaseImages();
+      updatePreview();
+    }
+    try {
+      hooks.showError(error);
+    } catch {}
     feedback(
       "Not published. Your draft is kept here so you can try again.",
       true,

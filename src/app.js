@@ -268,7 +268,15 @@ document.addEventListener(
   true,
 );
 function errorText(error) {
-  const code = error?.code || "";
+  // Browser DOMExceptions use numeric codes; Firebase uses strings.
+  const code = typeof error?.code === "string" ? error.code : "";
+  const name = String(error?.name || "");
+  if (name === "AbortError" || name === "TimeoutError")
+    return "The upload took too long and was stopped. Nothing was sent; check your connection and try again.";
+  if (["NotReadableError", "NotFoundError", "NotAllowedError"].includes(name))
+    return "That file couldn’t be read anymore. Choose it again and retry.";
+  if (name === "QuotaExceededError")
+    return "This device is out of storage space for Ardy. Clear some space and try again.";
   if (code.includes("unauthorized-domain"))
     return "Google sign-in needs this domain authorized in Firebase Authentication. Add ardy03851-bit.github.io in Authentication → Settings → Authorized domains.";
   if (
