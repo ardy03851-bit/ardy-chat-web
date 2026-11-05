@@ -431,7 +431,7 @@ test("free-plan media: owners create chunked files; safe types and sizes only", 
     ),
   );
   // Documents and archives are welcome alongside photos, video and audio.
-  for (const type of [
+  const types = [
     "application/zip",
     "application/vnd.rar",
     "application/x-7z-compressed",
@@ -442,9 +442,13 @@ test("free-plan media: owners create chunked files; safe types and sizes only", 
     "text/csv",
     "video/x-matroska",
     "audio/flac",
-  ])
+  ];
+  for (const [i, type] of types.entries())
     await assertSucceeds(
-      setDoc(doc(bob, `ardyMedia/${type.replace(/\W/g, "")}`), mediaMeta("bob", { type })),
+      setDoc(
+        doc(bob, `ardyMedia/${String(i).padStart(32, "0")}`),
+        mediaMeta("bob", { type }),
+      ),
     );
   // Hundreds of megabytes: up to 512 MB across up to 560 chunks.
   const big = "b".repeat(32);

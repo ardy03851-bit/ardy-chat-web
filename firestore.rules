@@ -196,14 +196,15 @@ service cloud.firestore {
             (p.options.size() < 6 || shortString(p.options[5],80));
         }
         function validAttachment(a) {
+          // One alternation instead of three matches, length bounds folded into
+          // it, and inlined string checks keep eight-attachment messages inside
+          // the rules engine's expression budget.
           return a is map && a.keys().hasOnly(['path','url','name','type','size']) &&
-            shortString(a.path,512) && a.path.matches('ardy/' + rid + '/' + request.auth.uid + '/.*') &&
-            shortString(a.url,4096) &&
-            (a.url.matches('https://ardy03851-bit[.]github[.]io/ardy-chat-web/ardy-media/[A-Za-z0-9]{32}') ||
-              a.url.matches('https://firebasestorage.googleapis.com/.*') ||
-              a.url.matches('http://127.0.0.1:9199/.*')) &&
-            shortString(a.name,255) && shortString(a.type,128) &&
-            a.size is int && a.size > 0 && a.size <= 512 * 1024 * 1024;
+            a.path.matches('ardy/' + rid + '/' + request.auth.uid + '/.{0,400}') &&
+            a.url.matches('https://ardy03851-bit[.]github[.]io/ardy-chat-web/ardy-media/[A-Za-z0-9]{32}|https://firebasestorage[.]googleapis[.]com/.{0,999}|http://127[.]0[.]0[.]1:9199/.{0,999}') &&
+            a.name is string && a.name.size() <= 255 &&
+            a.type is string && a.type.size() <= 128 &&
+            a.size is int && a.size > 0 && a.size <= 536870912;
         }
         function validAttachments(a) {
           return (a.size() < 1 || validAttachment(a[0])) &&
