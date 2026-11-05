@@ -47,7 +47,18 @@ export const BANNERS = [
   "noir",
   "sunset",
 ];
-export const FRAMES = ["none", "ring", "glow", "copper", "pulse"];
+export const FRAMES = [
+  "none",
+  "ring",
+  "glow",
+  "copper",
+  "pulse",
+  "aurora",
+  "orbit",
+  "comet",
+  "nebula",
+  "stardust",
+];
 export const NAME_STYLES = ["sans", "serif", "italic", "metal"];
 export const EFFECTS = [
   "none",

@@ -17,3 +17,86 @@ dialog{position:fixed;inset:0;margin:auto;width:min(520px,calc(100% - 32px));max
 @media(max-width:1240px){.details{top:calc(76px + env(safe-area-inset-top))}}
 @media(max-width:700px){.sidebar,.details{top:calc(64px + env(safe-area-inset-top))}.network-extra{display:none}.space-header>.icon-button[data-action=space-info]{display:none}.sidebar-close{display:flex;min-width:44px;width:44px;height:44px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* ---------- Animated avatar finishes (src/avatar-effects.js) ---------- */
+.avatar-fx{position:relative;overflow:visible}
+.avatar-fx>img{position:relative;z-index:1;border-radius:inherit}
+.avatar-fx .fx-svg{position:absolute;inset:-11%;width:122%;height:122%;pointer-events:none;z-index:2}
+.avatar-fx .fx-canvas{position:absolute;inset:-16%;width:132%;height:132%;pointer-events:none;z-index:0;border-radius:50%}
+.avatar-fx.fx-hero .fx-svg{inset:-9%;width:118%;height:118%}
+.fx-spin,.fx-spin-a,.fx-spin-b,.fx-spin-c{transform-box:view-box;transform-origin:50% 50%}
+.fx-spin{animation:afx-rotate 7s linear infinite}
+.fx-spin-slow{animation-duration:16s}
+.fx-spin-a{animation:afx-rotate 15s linear infinite}
+.fx-spin-b{animation:afx-rotate 24s linear infinite reverse;animation-delay:-8s}
+.fx-spin-c{animation:afx-rotate 10s linear infinite;animation-delay:-4s}
+@keyframes afx-rotate{to{transform:rotate(1turn)}}
+.fx-soft{filter:blur(1.2px)}
+.fx-glow-line{filter:drop-shadow(0 0 3px #e8c39a66)}
+.fx-dot-gold{fill:#eed9bd;filter:drop-shadow(0 0 2.5px #e8c39ab0)}
+.fx-dot-blue{fill:#c4cdff;filter:drop-shadow(0 0 2.5px #93a4ff90)}
+.fx-dot-faint{fill:#f4f1ec;opacity:.85}
+.profile-avatar.avatar-fx{overflow:visible}
+.profile-avatar.avatar-fx>img{border-radius:inherit}
+.suggest-item .avatar-fx .fx-svg,.member-row .avatar-fx .fx-svg{inset:-13%;width:126%;height:126%}
+
+/* ---------- Radial quick actions (adapted from Uiverse.io, dexter-st, MIT) ---------- */
+@property --radial-angle{syntax:"<angle>";inherits:true;initial-value:0deg}
+.radial-hub{--radial-options:8;--radial-button:42px;--radial-option:34px;--radial-icon:16px;--radial-ring:30px;--radial-gap:11px;--radial-duration:.5s;--radial-ease:cubic-bezier(.22,1,.36,1.15);--radial-radius:calc(var(--radial-button)/2 + var(--radial-gap) + var(--radial-ring)/2);--radial-outer:calc(var(--radial-button)/2 + var(--radial-gap) + var(--radial-ring));--radial-selected:1;--radial-angle:calc(360deg / var(--radial-options) * var(--radial-selected));position:absolute;right:calc(var(--space-6) + env(safe-area-inset-right));bottom:172px;width:var(--radial-button);height:var(--radial-button);z-index:30;isolation:isolate;filter:drop-shadow(0 6px 2px #0002) drop-shadow(0 12px 12px #0003)}
+.radial-hub .radial-btn{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;z-index:2;background:radial-gradient(circle at 50% -100%,#f2c3a599 0%,#0001 75%),var(--color-primary);box-shadow:inset 0 -2px 1px #0001,inset 0 -4px 2px #0001,inset 0 8px 16px #fff7,0 2px 1px #0002,0 4px 4px #0002;transition:background-color .3s ease}
+.radial-hub .radial-btn>svg{width:58%;height:58%;color:#30211a;transition:transform .45s cubic-bezier(.22,1,.36,1.15);pointer-events:none}
+.radial-hub:has(.radial-input:checked) .radial-btn>svg{transform:rotate(135deg)}
+.radial-hub .radial-input{position:absolute;inset:0;width:100%;height:100%;margin:0;appearance:none;border-radius:50%;cursor:pointer}
+.radial-hub .radial-input:focus-visible{outline:2px solid var(--color-primary);outline-offset:4px}
+.radial-hub .radial-options{position:absolute;inset:calc(-1 * (var(--radial-ring) + var(--radial-gap)));border-radius:50%;z-index:1;pointer-events:none}
+.radial-hub .radial-option{position:absolute;display:flex;align-items:center;justify-content:center;width:var(--radial-option);height:var(--radial-option);left:50%;top:50%;border-radius:50%;cursor:pointer;opacity:0;pointer-events:none;transform:translate(-50%,-50%) rotate(calc(360deg / var(--radial-options) * var(--i)));transition:transform var(--radial-duration) var(--radial-ease),opacity .25s ease;transition-delay:calc(var(--i) * .025s)}
+.radial-hub .radial-option .radial-option-input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.radial-hub .radial-option-inner{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;transform:rotate(calc(-360deg / var(--radial-options) * var(--i)));pointer-events:none;background:#26262c;border:1px solid #ffffff17;border-radius:50%;box-shadow:0 2px 10px #0006}
+.radial-hub .radial-option-inner>svg{width:var(--radial-icon);height:var(--radial-icon);color:#a7a8b3;transition:color .25s ease}
+.radial-hub .radial-option:hover .radial-option-inner>svg,.radial-hub .radial-option:focus-within .radial-option-inner>svg{color:#eecdb2}
+.radial-hub .radial-option-inner::after{content:attr(data-tooltip);--angle:calc(360deg / var(--radial-options) * var(--i));--gap:8px;--side:round(nearest,sin(var(--angle)),1);--vertical:round(nearest,cos(var(--angle)),1);position:absolute;left:50%;top:50%;padding:4px 10px;color:#c9c9d2;font-size:11px;font-weight:500;line-height:1.2;white-space:nowrap;background:#1c1c21;border:1px solid #ffffff14;border-radius:6px;box-shadow:0 4px 16px #0007;opacity:0;visibility:hidden;pointer-events:none;transform:translate(calc(-50% + var(--side) * (50% + var(--radial-option)/2 + var(--gap))),calc(-50% - (1 - abs(var(--side))) * var(--vertical) * (50% + var(--radial-option)/2 + var(--gap))));transition:opacity .2s ease,visibility .2s ease}
+.radial-hub .radial-option:hover .radial-option-inner::after,.radial-hub .radial-option:focus-within .radial-option-inner::after{opacity:1;visibility:visible}
+.radial-hub .radial-ring{position:absolute;inset:calc(-1 * (var(--radial-ring) + var(--radial-gap)));z-index:-1;background-color:#222227;border-radius:50%;mask:radial-gradient(circle,#0000 calc(var(--radial-button)/2 + var(--radial-gap)),#000 calc(var(--radial-button)/2 + var(--radial-gap) + 1px),#000 calc(var(--radial-outer) - 1px),#0000 var(--radial-outer));background:radial-gradient(circle at 50% -100%,#7f8f9b99 0%,#0001 75%),conic-gradient(#ffffff14 0.25turn,#ffffff24 0.25turn 0.5turn,#ffffff14 0.5turn 0.75turn,#ffffff24 0.75turn) top left/4px 4px repeat,#222227;transform:scale(0);opacity:0;transition:transform var(--radial-duration) var(--radial-ease),opacity .3s ease}
+.radial-hub .radial-light{position:absolute;inset:calc(-1 * (var(--radial-ring) + var(--radial-gap)));z-index:-1;border-radius:50%;background-image:conic-gradient(from calc(-180deg / var(--radial-options)),#0000 0deg,var(--color-primary) 1deg,var(--color-primary) calc(360deg / var(--radial-options) - 1deg),#0000 calc(360deg / var(--radial-options)));mask:radial-gradient(circle,#0000 calc(var(--radial-button)/2 + var(--radial-gap)),#000 calc(var(--radial-button)/2 + var(--radial-gap) + 1px),#000 calc(var(--radial-outer) - 1px),#0000 var(--radial-outer));transform:rotate(var(--radial-angle)) scale(0);opacity:0;transition:transform var(--radial-duration) var(--radial-ease),opacity .3s ease}
+.radial-hub:has(.radial-input:checked) .radial-ring,.radial-hub:has(.radial-input:checked) .radial-light{transform:scale(1);opacity:1}
+.radial-hub:has(.radial-input:checked) .radial-light{transform:rotate(var(--radial-angle)) scale(1)}
+.radial-hub:has(.radial-input:checked) .radial-option{transform:translate(-50%,-50%) rotate(calc(360deg / var(--radial-options) * var(--i))) translateY(calc(-1 * var(--radial-radius)));opacity:1;pointer-events:auto}
+.radial-hub:not(:has(.radial-input:checked)) .radial-option{transition-delay:0ms}
+.radial-hub:has(.radial-option:nth-child(1) .radial-option-input:checked){--radial-selected:1}
+.radial-hub:has(.radial-option:nth-child(2) .radial-option-input:checked){--radial-selected:2}
+.radial-hub:has(.radial-option:nth-child(3) .radial-option-input:checked){--radial-selected:3}
+.radial-hub:has(.radial-option:nth-child(4) .radial-option-input:checked){--radial-selected:4}
+.radial-hub:has(.radial-option:nth-child(5) .radial-option-input:checked){--radial-selected:5}
+.radial-hub:has(.radial-option:nth-child(6) .radial-option-input:checked){--radial-selected:6}
+.radial-hub:has(.radial-option:nth-child(7) .radial-option-input:checked){--radial-selected:7}
+.radial-hub:has(.radial-option:nth-child(8) .radial-option-input:checked){--radial-selected:8}
+
+/* ---------- Unboxing room loader (adapted from Uiverse.io, andrew_5392, MIT) ---------- */
+.room-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-6);padding:var(--space-16) var(--space-6);color:var(--color-text-muted);font-size:var(--text-sm)}
+.unboxing-stage{perspective:1200px;position:relative;width:200px;height:200px;display:grid;place-items:center}
+.unboxing-box{width:100px;height:80px;position:relative;transform-style:preserve-3d;transform:rotateX(-15deg) rotateY(-25deg);animation:ub-shake 3.5s infinite ease-in-out}
+.ub-face{position:absolute;background-color:#3a3531;border:1px solid #4d453e;box-shadow:inset 0 0 15px #0000004d}
+.ub-back{width:100px;height:80px;transform:translateZ(-30px) rotateY(180deg)}
+.ub-left{width:60px;height:80px;transform:translateX(-30px) rotateY(-90deg)}
+.ub-right{width:60px;height:80px;transform:translateX(70px) rotateY(90deg)}
+.ub-bottom{width:100px;height:60px;transform:translateY(50px) rotateX(-90deg);background-color:#2f2b27}
+.ub-front{width:100px;height:80px;transform:translateZ(30px)}
+.ub-flap{position:absolute;width:100px;height:35px;background-color:#3a3531;border:1px solid #4d453e;transform-origin:top}
+.ub-flap-back{transform:translateZ(-30px) rotateX(0deg);animation:ub-flap-back 3.5s infinite cubic-bezier(0.175,0.885,0.32,1.275)}
+.ub-flap-front{transform:translateZ(30px) rotateX(0deg);animation:ub-flap-front 3.5s infinite cubic-bezier(0.175,0.885,0.32,1.275)}
+.ub-card{position:absolute;width:48px;aspect-ratio:54/86;background:linear-gradient(155deg,#f4f2f7 0%,#d3d7e2 100%);border-radius:4px;box-shadow:0 4px 8px #0003;left:26px;top:10px;opacity:0}
+.ub-card::after{content:'';position:absolute;left:7px;top:9px;width:15px;height:11px;border-radius:3px;background:linear-gradient(150deg,#dca485,#a97a58);box-shadow:0 1px 2px #0004}
+.ub-card-2{background:linear-gradient(155deg,#eef0f7 0%,#c9cfdf 100%)}
+.ub-card-1{animation:ub-jump-left 3.5s infinite cubic-bezier(0.34,1.56,0.64,1)}
+.ub-card-2{animation:ub-jump-center 3.5s infinite cubic-bezier(0.34,1.56,0.64,1)}
+.ub-card-3{animation:ub-jump-right 3.5s infinite cubic-bezier(0.34,1.56,0.64,1)}
+.unboxing-ground{position:absolute;width:120px;height:40px;background:#00000033;border-radius:50%;top:130px;filter:blur(8px);transform:rotateX(60deg)}
+@keyframes ub-shake{0%,10%{transform:rotateX(-15deg) rotateY(-25deg) rotateZ(0deg)}12%{transform:rotateX(-15deg) rotateY(-25deg) rotateZ(4deg)}14%{transform:rotateX(-15deg) rotateY(-25deg) rotateZ(-4deg)}16%{transform:rotateX(-15deg) rotateY(-25deg) rotateZ(2deg)}18%,100%{transform:rotateX(-15deg) rotateY(-25deg) rotateZ(0deg)}}
+@keyframes ub-flap-front{0%,18%{transform:translateZ(30px) rotateX(0deg)}22%,80%{transform:translateZ(30px) rotateX(130deg)}88%,100%{transform:translateZ(30px) rotateX(0deg)}}
+@keyframes ub-flap-back{0%,18%{transform:translateZ(-30px) rotateX(0deg)}22%,80%{transform:translateZ(-30px) rotateX(-130deg)}88%,100%{transform:translateZ(-30px) rotateX(0deg)}}
+@keyframes ub-jump-left{0%,19%{transform:translate3d(0,0,-10px) rotateZ(0deg);opacity:0}20%{opacity:1}26%,80%{transform:translate3d(-35px,-90px,15px) rotateZ(-20deg) rotateY(-10deg);opacity:1}86%,100%{transform:translate3d(0,0,-10px) rotateZ(0deg);opacity:0}}
+@keyframes ub-jump-center{0%,19%{transform:translate3d(0,0,0px) rotateZ(0deg);opacity:0}21%{opacity:1}28%,80%{transform:translate3d(0,-105px,20px) rotateZ(0deg);opacity:1}86%,100%{transform:translate3d(0,0,0px) rotateZ(0deg);opacity:0}}
+@keyframes ub-jump-right{0%,19%{transform:translate3d(0,0,10px) rotateZ(0deg);opacity:0}22%{opacity:1}30%,80%{transform:translate3d(35px,-90px,25px) rotateZ(20deg) rotateY(10deg);opacity:1}86%,100%{transform:translate3d(0,0,10px) rotateZ(0deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.radial-hub .radial-option,.radial-hub .radial-ring,.radial-hub .radial-light{transition-duration:.01ms}}
+.chat{position:relative}
+@media(max-width:700px){.radial-hub{bottom:198px;--radial-button:44px}}

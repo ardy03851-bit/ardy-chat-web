@@ -9,6 +9,10 @@ The interface is published independently of Firebase activation. Check the produ
 
 ## What's new — the big update
 
+- **Animated avatar finishes** — five new profile picture frames in Profile studio → Personal style: an **aurora ring** of drifting light, **orbit lights** circling the photo, a **comet trail** sweeping the ring, a **nebula halo** rendered with a WebGL shader, and a **stardust orbit** of fine gold and indigo particles. Hand-drawn SVG, WebGL and canvas — slow, muted and composed, and automatically still with reduced motion. Your finish follows you: profile cards, member rows, and every message you send.
+- **Big files, many files** — attachments grew from 10 MB to **512 MB each** (still stored as free-plan Firestore chunks — up to 560 per file), and from four to **eight per message**, with a live upload percentage while they send. New supported types include MKV/AVI video, FLAC audio, Word/Excel/PowerPoint, Office Open XML, EPUB, RAR/7z/gzip/tar archives, JSON, CSV and Markdown.
+- **Radial quick actions** — a small copper button floating at the edge of the conversation opens a ring of eight actions (photo, file, voice, poll, emoji, formatting, search, invite). Adapted from [Uiverse.io](https://uiverse.io) (dexter-st, MIT) and re-themed for Ardy.
+- **Unboxing room loader** — opening a room now shows a 3D box that shakes open and releases three cards while the first snapshot loads. Adapted from [Uiverse.io](https://uiverse.io) (andrew_5392, MIT).
 - **Polls** — the vote button in the composer, or `/poll Question | Option A | Option B`. Votes are live, and tapping your vote again takes it back.
 - **Pinned messages** — pin from a message's action bar. The pin icon in the channel header shows the count and opens the list. Room owners, DM participants and staff can pin.
 - **Moderation** — owners, moderators and developers (via `ardyRoles` badges) and room owners can remove any message. It's replaced with a "removed by a moderator" note.

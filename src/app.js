@@ -90,7 +90,12 @@ import {
   orderBy,
   limit,
 } from "firebase/firestore";
-import { uploadMedia, deleteMedia, installMediaFallback } from "./media.js";
+import {
+  uploadMedia,
+  deleteMedia,
+  installMediaFallback,
+  MAX_MEDIA_BYTES,
+} from "./media.js";
 import {
   watchBadges,
   stopBadges,
@@ -133,7 +138,9 @@ import {
   groupedWith,
   SLASH_COMMANDS,
   parseCommand,
+  FRAMES,
 } from "./utils.js";
+import { avatarFrameHTML, initAvatarFX } from "./avatar-effects.js";
 import {
   initProfiles,
   openProfileStudio,
@@ -161,6 +168,8 @@ import {
 } from "./preferences.js";
 
 const $ = (selector) => document.querySelector(selector);
+const MAX_ATTACHMENTS = 8;
+const MAX_FILE_BYTES = MAX_MEDIA_BYTES;
 const icons = {
   Smartphone,
   Send,
@@ -258,6 +267,7 @@ const state = {
   },
   messages: [],
   members: [],
+  memberFrames: new Map(),
   rooms: [],
   dms: [],
   attachments: [],
@@ -382,13 +392,42 @@ function toast(message) {
     4500,
   );
 }
-function avatar(profile, className = "avatar") {
+// An avatar's animated finish comes from the profile when it is known and,
+// for messages, from the room's member documents (kept in state.memberFrames).
+function frameFor(profile) {
+  const key = profile?.uid || profile?.senderId || profile?.id || "";
+  const own =
+    state.profile && key === state.profile.uid ? state.profile.frame : "";
+  const value =
+    profile?.frame || own || state.memberFrames.get(key) || "";
+  return FRAMES.includes(value) && value !== "none" ? value : "";
+}
+function avatar(profile, className = "avatar", hero = false) {
   const photo = safeURL(profile.photoURL || profile.senderPhoto, {
     image: true,
   });
-  return `<span class="${className}">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(profile.name || profile.senderName))}</span>`;
+  const inner = photo
+    ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+    : esc(initials(profile.name || profile.senderName));
+  const frame = frameFor(profile);
+  return `<span class="${className}${frame ? ` avatar-fx fx-${frame}${hero ? " fx-hero" : ""}` : ""}"${frame ? ` data-avatar-fx="${frame}"` : ""}>${inner}${frame ? avatarFrameHTML(frame) : ""}</span>`;
 }
 installMediaFallback(document);
+initAvatarFX(document);
+// Radial quick actions: picking an option runs its action through the usual
+// click dispatcher, then the ring folds back up. Clicking elsewhere closes it.
+document.addEventListener("click", (event) => {
+  const hub = $("#radial-hub");
+  if (!hub) return;
+  const picked = event.target.closest(".radial-option-input");
+  const menu = $("#radial-menu");
+  if (picked) {
+    if (menu?.checked) menu.checked = false;
+    picked.checked = false;
+  } else if (menu?.checked && !hub.contains(event.target)) {
+    menu.checked = false;
+  }
+});
 // Cursor-following light on glass cards (the reference's soft spotlight).
 document.addEventListener(
   "pointermove",
@@ -744,6 +783,8 @@ function renderMessages({ scroll = false } = {}) {
     "hidden",
     state.messages.length > 0 || waiting,
   );
+  // The unboxing scene covers the wait while a room's first snapshot arrives.
+  $("#room-loader")?.classList.toggle("hidden", !waiting);
   if (state.user && state.messages.length === 0)
     setHTML(
       $("#empty-conversation"),
@@ -827,7 +868,7 @@ function renderMembers() {
             const availability = fresh
               ? m.availability || "online"
               : "invisible";
-            return `<button class="member-row" data-action="person" data-id="${esc(m.id)}">${avatar(m)}<div><strong><span class="member-name">${esc(m.name)}${m.id === state.user?.uid ? " (you)" : ""}</span>${badgeIconsHTML(m.id, { max: 2 })}</strong><span>${esc(m.status || (fresh ? (availability === "online" ? "Around now" : AVAILABILITY[availability]) : "Member"))}</span></div><span class="availability-dot ${availability}"></span></button>`;
+            return `<button class="member-row" data-action="person" data-id="${esc(m.id)}">${avatar(m, "avatar", true)}<div><strong><span class="member-name">${esc(m.name)}${m.id === state.user?.uid ? " (you)" : ""}</span>${badgeIconsHTML(m.id, { max: 2 })}</strong><span>${esc(m.status || (fresh ? (availability === "online" ? "Around now" : AVAILABILITY[availability]) : "Member"))}</span></div><span class="availability-dot ${availability}"></span></button>`;
           })
           .join("")
       : `<div class="people-empty"><i data-lucide="users-round"></i><p>Good company starts with you.</p><span>${state.user ? "Invite someone to settle in." : "Sign in to see who’s here."}</span></div>`,
@@ -961,7 +1002,15 @@ async function subscribeRoom({ scroll = true } = {}) {
       (snap) => {
         if (epoch !== roomEpoch) return;
         state.members = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        state.memberFrames = new Map(
+          snap.docs
+            .map((d) => [d.id, d.data().frame])
+            .filter(([, frame]) => FRAMES.includes(frame)),
+        );
         renderMembers();
+        // Member docs carry each person's animated avatar finish; refresh the
+        // message avatars too (patchList only touches what actually changed).
+        renderMessages();
         cacheSet(`${userId}:${roomId}:${channel}`, {
           messages: state.messages,
           members: state.members,
@@ -1322,6 +1371,7 @@ async function updatePresence(typing = false) {
         typingChannel: state.channel,
         availability: profile.availability || "online",
         status: profile.status || "",
+        frame: FRAMES.includes(profile.frame) ? profile.frame : "none",
       },
       { merge: true },
     );
@@ -1432,11 +1482,17 @@ async function sendMessage(event, extra = null) {
   $("#draft-indicator").textContent = "Sending…";
   try {
     const attachments = [];
-    for (const item of pending) {
+    for (const [index, item] of pending.entries()) {
       if (auth.currentUser?.uid !== userId)
         throw new Error("Your account changed. The message was not sent.");
       const path = `ardy/${roomId}/${userId}/${id}/${uid()}-${item.file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100)}`;
-      const media = await uploadMedia(item.file);
+      const media = await uploadMedia(item.file, {
+        onProgress: (percent) => {
+          const indicator = $("#draft-indicator");
+          if (indicator)
+            indicator.textContent = `Uploading ${item.file.name} · ${percent}%${pending.length > 1 ? ` (${index + 1} of ${pending.length})` : ""}`;
+        },
+      });
       attachments.push({
         path,
         url: media.url,
@@ -1493,7 +1549,8 @@ async function sendMessage(event, extra = null) {
     state.sending = false;
     $("#send-button").disabled = !navigator.onLine;
     $("#send-button").setAttribute("aria-label", "Send message");
-    if ($("#draft-indicator").textContent === "Sending…")
+    const note = $("#draft-indicator").textContent;
+    if (note === "Sending…" || note.startsWith("Uploading"))
       $("#draft-indicator").textContent = $("#message-input").value
         ? "Draft kept on this device"
         : "A little thought goes a long way.";
@@ -1619,28 +1676,28 @@ async function addFiles(files) {
   if (!ensureUser()) return;
   const target = `${state.user.uid}:${state.roomId}:${state.channel}`;
   for (const original of Array.from(files)) {
-    if (state.attachments.length >= 4) {
-      toast("You can attach up to four files per message.");
+    if (state.attachments.length >= MAX_ATTACHMENTS) {
+      toast("You can attach up to eight files per message.");
       break;
     }
     if (!original.size) {
       toast("Empty files cannot be attached.");
       continue;
     }
-    if (original.size > 10 * 1024 * 1024) {
-      toast(`${original.name} is too large. The limit is 10 MB.`);
+    if (original.size > MAX_FILE_BYTES) {
+      toast(`${original.name} is too large. The limit is ${formatSize(MAX_FILE_BYTES)}.`);
       continue;
     }
     const allowed =
-      /^(image\/(jpeg|png|webp|gif|avif|heic|heif)|video\/(mp4|webm|quicktime)|audio\/[\w.+-]+|application\/(pdf|zip)|text\/plain)$/;
+      /^(image\/(jpeg|png|webp|gif|avif|heic|heif)|video\/(mp4|webm|quicktime|x-matroska|3gpp|3gpp2|avi|msvideo)|audio\/[\w.+-]+|application\/(pdf|zip|vnd\.rar|x-7z-compressed|gzip|x-tar|json|rtf|msword|vnd\.ms-excel|vnd\.ms-powerpoint|vnd\.openxmlformats-officedocument\.[\w.+-]+|epub\+zip|octet-stream)|text\/(plain|csv|markdown))$/;
     if (!allowed.test(original.type.split(";")[0])) {
-      toast("Use a photo, video, audio file, PDF, text file, or ZIP.");
+      toast("That file type isn’t supported yet. Try a photo, video, audio, document or archive.");
       continue;
     }
     const file = await compressImage(original);
     if (target !== `${state.user?.uid}:${state.roomId}:${state.channel}`)
       return toast("The conversation changed. Choose your attachment again.");
-    if (state.attachments.length >= 4) break;
+    if (state.attachments.length >= MAX_ATTACHMENTS) break;
     state.attachments.push({
       file,
       preview: file.type.startsWith("image/")
@@ -3134,7 +3191,7 @@ function renderUser() {
   const p = state.profile;
   $("#login-top").classList.toggle("hidden", !!p);
   $("#profile-top").classList.toggle("hidden", !p);
-  $("#profile-top").innerHTML = p ? avatar(p) : "";
+  $("#profile-top").innerHTML = p ? avatar(p, "avatar", true) : "";
   setHTML(
     $("#user-name"),
     p
@@ -3146,10 +3203,14 @@ function renderUser() {
       ? "Offline · Read-only"
       : p.status || AVAILABILITY[p.availability || "online"]
     : "Sign in to join in";
-  $("#user-avatar").innerHTML = p
-    ? p.photoURL
-      ? `<img src="${esc(safeURL(p.photoURL))}" alt="">`
-      : esc(initials(p.name))
+  const userAvatar = $("#user-avatar");
+  const frame = p ? frameFor(p) : "";
+  const photo = p ? safeURL(p.photoURL, { image: true }) : "";
+  userAvatar.className = `avatar${photo ? "" : " muted-avatar"}${frame ? ` avatar-fx fx-${frame} fx-hero` : ""}`;
+  if (frame) userAvatar.dataset.avatarFx = frame;
+  else delete userAvatar.dataset.avatarFx;
+  userAvatar.innerHTML = p
+    ? `${photo ? `<img src="${esc(photo)}" alt="">` : esc(initials(p.name))}${frame ? avatarFrameHTML(frame) : ""}`
     : "Y";
   renderPersonalProfile();
   renderRoom();

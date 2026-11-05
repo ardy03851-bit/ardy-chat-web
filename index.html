@@ -266,6 +266,119 @@
           </div>
         </aside>
         <main class="chat" id="chat-content" tabindex="-1">
+          <!-- Radial quick actions: adapted from Uiverse.io (dexter-st), MIT -->
+          <div class="radial-hub" id="radial-hub">
+            <div class="radial-options">
+              <label class="radial-option" style="--i: 1">
+                <input
+                  type="radio"
+                  name="radial-option"
+                  class="radial-option-input"
+                  value="image"
+                  data-action="image"
+                />
+                <span class="radial-option-inner" data-tooltip="Photo">
+                  <i data-lucide="image"></i>
+                </span>
+              </label>
+              <label class="radial-option" style="--i: 2">
+                <input
+                  type="radio"
+                  name="radial-option"
+                  class="radial-option-input"
+                  value="attach"
+                  data-action="attach"
+                />
+                <span class="radial-option-inner" data-tooltip="File">
+                  <i data-lucide="file"></i>
+                </span>
+              </label>
+              <label class="radial-option" style="--i: 3">
+                <input
+                  type="radio"
+                  name="radial-option"
+                  class="radial-option-input"
+                  value="voice-note"
+                  data-action="voice-note"
+                />
+                <span class="radial-option-inner" data-tooltip="Voice">
+                  <i data-lucide="mic"></i>
+                </span>
+              </label>
+              <label class="radial-option" style="--i: 4">
+                <input
+                  type="radio"
+                  name="radial-option"
+                  class="radial-option-input"
+                  value="new-poll"
+                  data-action="new-poll"
+                />
+                <span class="radial-option-inner" data-tooltip="Poll">
+                  <i data-lucide="vote"></i>
+                </span>
+              </label>
+              <label class="radial-option" style="--i: 5">
+                <input
+                  type="radio"
+                  name="radial-option"
+                  class="radial-option-input"
+                  value="emoji"
+                  data-action="emoji"
+                />
+                <span class="radial-option-inner" data-tooltip="Emoji">
+                  <i data-lucide="smile"></i>
+                </span>
+              </label>
+              <label class="radial-option" style="--i: 6">
+                <input
+                  type="radio"
+                  name="radial-option"
+                  class="radial-option-input"
+                  value="formatting"
+                  data-action="formatting"
+                />
+                <span class="radial-option-inner" data-tooltip="Formatting">
+                  <i data-lucide="type"></i>
+                </span>
+              </label>
+              <label class="radial-option" style="--i: 7">
+                <input
+                  type="radio"
+                  name="radial-option"
+                  class="radial-option-input"
+                  value="search"
+                  data-action="search"
+                />
+                <span class="radial-option-inner" data-tooltip="Search">
+                  <i data-lucide="search"></i>
+                </span>
+              </label>
+              <label class="radial-option" style="--i: 8">
+                <input
+                  type="radio"
+                  name="radial-option"
+                  class="radial-option-input"
+                  value="invite"
+                  data-action="invite"
+                />
+                <span class="radial-option-inner" data-tooltip="Invite">
+                  <i data-lucide="user-plus"></i>
+                </span>
+              </label>
+            </div>
+            <div class="radial-ring"></div>
+            <div class="radial-light"></div>
+            <div class="radial-btn">
+              <i data-lucide="plus"></i>
+              <input
+                type="checkbox"
+                name="radial-menu"
+                id="radial-menu"
+                class="radial-input"
+                aria-label="Quick actions"
+              />
+            </div>
+          </div>
           <header class="chat-header">
             <button
               class="icon-button mobile-menu"
@@ -423,6 +536,30 @@
               aria-label="Messages"
               aria-live="polite"
             ></div>
+            <!-- Unboxing loader: adapted from Uiverse.io (andrew_5392), MIT -->
+            <div
+              id="room-loader"
+              class="room-loader hidden"
+              role="status"
+              aria-label="Opening the conversation"
+            >
+              <div class="unboxing-stage">
+                <div class="unboxing-ground"></div>
+                <div class="unboxing-box">
+                  <div class="ub-face ub-back"></div>
+                  <div class="ub-face ub-left"></div>
+                  <div class="ub-face ub-right"></div>
+                  <div class="ub-face ub-bottom"></div>
+                  <div class="ub-flap ub-flap-back"></div>
+                  <div class="ub-card ub-card-1"></div>
+                  <div class="ub-card ub-card-3"></div>
+                  <div class="ub-card ub-card-2"></div>
+                  <div class="ub-face ub-front"></div>
+                  <div class="ub-flap ub-flap-front"></div>
+                </div>
+              </div>
+              <p>Opening the conversation…</p>
+            </div>
             <div id="empty-conversation" class="empty-conversation">
               <div class="system-avatar">a.</div>
               <div>

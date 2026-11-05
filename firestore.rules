@@ -41,7 +41,7 @@ service cloud.firestore {
         (!('banner' in data) || data.banner in ['copper','ember','ocean','forest','moon','rose','dusk','aurora','noir','sunset']) &&
         (!('bannerURL' in data) || validPhoto(data.bannerURL)) &&
         (!('avatarShape' in data) || data.avatarShape in ['circle','squircle']) &&
-        (!('frame' in data) || data.frame in ['none','ring','glow','copper','pulse']) &&
+        (!('frame' in data) || data.frame in ['none','ring','glow','copper','pulse','aurora','orbit','comet','nebula','stardust']) &&
         (!('nameStyle' in data) || data.nameStyle in ['sans','serif','italic','metal']) &&
         (!('effect' in data) || data.effect in ['none','aurora','spotlight','shimmer','embers','grain']) &&
         (!('badge' in data) || shortString(data.badge,20)) &&
@@ -149,7 +149,7 @@ service cloud.firestore {
           validMember(request.resource.data,userId);
         allow delete: if signed() && (request.auth.uid == userId || owner(rid));
         function validMember(data,userId) {
-          return data.keys().hasOnly(['uid','name','photoURL','lastSeen','typingAt','typingChannel','inviteCode','availability','status']) &&
+          return data.keys().hasOnly(['uid','name','photoURL','lastSeen','typingAt','typingChannel','inviteCode','availability','status','frame']) &&
             data.uid == userId && shortString(data.name,48) &&
             validPhoto(data.photoURL) && data.lastSeen is int &&
             data.lastSeen <= request.time.toMillis() + 300000 &&
@@ -157,7 +157,8 @@ service cloud.firestore {
             data.typingChannel in ['general','introductions','showcase','off-topic'] &&
             (!('inviteCode' in data) || shortString(data.inviteCode,80)) &&
             (!('availability' in data) || data.availability in ['online','away','busy','invisible']) &&
-            (!('status' in data) || shortString(data.status,80));
+            (!('status' in data) || shortString(data.status,80)) &&
+            (!('frame' in data) || data.frame in ['none','ring','glow','copper','pulse','aurora','orbit','comet','nebula','stardust']);
         }
       }
       match /channels/{channelId}/messages/{messageId} {
@@ -172,7 +173,7 @@ service cloud.firestore {
           validPhoto(request.resource.data.senderPhoto) &&
           shortString(request.resource.data.text,4000) &&
           request.resource.data.attachments is list &&
-          request.resource.data.attachments.size() <= 4 &&
+          request.resource.data.attachments.size() <= 8 &&
           (request.resource.data.text.size() > 0 || request.resource.data.attachments.size() > 0 || 'poll' in request.resource.data) &&
           validAttachments(request.resource.data.attachments) &&
           request.resource.data.sentAt is int &&
@@ -202,13 +203,17 @@ service cloud.firestore {
               a.url.matches('https://firebasestorage.googleapis.com/.*') ||
               a.url.matches('http://127.0.0.1:9199/.*')) &&
             shortString(a.name,255) && shortString(a.type,128) &&
-            a.size is int && a.size > 0 && a.size <= 10 * 1024 * 1024;
+            a.size is int && a.size > 0 && a.size <= 512 * 1024 * 1024;
         }
         function validAttachments(a) {
           return (a.size() < 1 || validAttachment(a[0])) &&
             (a.size() < 2 || validAttachment(a[1])) &&
             (a.size() < 3 || validAttachment(a[2])) &&
-            (a.size() < 4 || validAttachment(a[3]));
+            (a.size() < 4 || validAttachment(a[3])) &&
+            (a.size() < 5 || validAttachment(a[4])) &&
+            (a.size() < 6 || validAttachment(a[5])) &&
+            (a.size() < 7 || validAttachment(a[6])) &&
+            (a.size() < 8 || validAttachment(a[7]));
         }
         allow update: if member(rid) && resource.data.senderId == request.auth.uid &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','editedAt','deleted','attachments']) &&
@@ -334,6 +339,7 @@ service cloud.firestore {
     // instead of Cloud Storage (which needs the Blaze plan). The random 32-char
     // id is the capability, like a Storage download token: get by exact id,
     // never list. Only the signed-in owner creates or deletes; nothing updates.
+    // Big files (up to 512 MB) simply spread across more chunk documents.
     match /ardyMedia/{mediaId} {
       allow get: if true;
       allow list, update: if false;
@@ -342,13 +348,13 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly(['ownerId','type','name','size','chunks','createdAt']) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.type is string &&
-        request.resource.data.type.matches('image/(jpeg|png|webp|gif|avif|heic|heif)|video/(mp4|webm|quicktime)|audio/[A-Za-z0-9.+-]+|application/(pdf|zip)|text/plain') &&
+        request.resource.data.type.matches('image/(jpeg|png|webp|gif|avif|heic|heif)|video/(mp4|webm|quicktime|x-matroska|3gpp|3gpp2|avi|msvideo)|audio/[A-Za-z0-9.+-]+|application/(pdf|zip|vnd[.]rar|x-7z-compressed|gzip|x-tar|json|rtf|msword|vnd[.]ms-excel|vnd[.]ms-powerpoint|vnd[.]openxmlformats-officedocument[.][A-Za-z0-9.+-]+|epub[+]zip|octet-stream)|text/(plain|csv|markdown)') &&
         shortString(request.resource.data.name,255) &&
         request.resource.data.size is int &&
         request.resource.data.size > 0 &&
-        request.resource.data.size <= 10 * 1024 * 1024 &&
+        request.resource.data.size <= 512 * 1024 * 1024 &&
         request.resource.data.chunks is int &&
-        request.resource.data.chunks >= 1 && request.resource.data.chunks <= 11 &&
+        request.resource.data.chunks >= 1 && request.resource.data.chunks <= 560 &&
         request.resource.data.createdAt is int &&
         request.resource.data.createdAt >= request.time.toMillis() - 300000 &&
         request.resource.data.createdAt <= request.time.toMillis() + 300000;
@@ -359,7 +365,7 @@ service cloud.firestore {
         allow list, update: if false;
         allow create: if signed() &&
           media().ownerId == request.auth.uid &&
-          index in ['0','1','2','3','4','5','6','7','8','9','10'] &&
+          index.matches('[0-9]{1,3}') &&
           int(index) < media().chunks &&
           request.resource.data.keys().hasOnly(['data']) &&
           request.resource.data.data is bytes &&

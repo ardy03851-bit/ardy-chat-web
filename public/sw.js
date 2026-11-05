@@ -30,15 +30,20 @@ async function assembleMedia(id) {
     return new Response("", { status: meta.status === 404 ? 404 : 502 });
   const fields = (await meta.json()).fields || {};
   const chunks = Number(fields.chunks?.integerValue || 0);
-  const parts = await Promise.all(
-    Array.from({ length: chunks }, async (_, i) => {
-      const response = await fetch(
-        `${FIRESTORE}${id}/chunks/${i}?key=${API_KEY}`,
-      );
-      if (!response.ok) throw new Error("incomplete");
-      return bytes((await response.json()).fields?.data?.bytesValue || "");
-    }),
-  );
+  // Fetch in batches: big files spread across hundreds of chunk documents.
+  const parts = [];
+  for (let start = 0; start < chunks; start += 12) {
+    const batch = await Promise.all(
+      Array.from({ length: Math.min(12, chunks - start) }, async (_, j) => {
+        const response = await fetch(
+          `${FIRESTORE}${id}/chunks/${start + j}?key=${API_KEY}`,
+        );
+        if (!response.ok) throw new Error("incomplete");
+        return bytes((await response.json()).fields?.data?.bytesValue || "");
+      }),
+    );
+    parts.push(...batch);
+  }
   const type = fields.type?.stringValue || "application/octet-stream";
   const name = (fields.name?.stringValue || "file").replace(/["\\\r\n]/g, "_");
   const inline =

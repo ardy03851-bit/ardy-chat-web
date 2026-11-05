@@ -171,6 +171,19 @@ test("private room requires membership and a valid active invite", async () => {
       inviteCode: group.inviteCode,
     }),
   );
+  // A member document can carry the member's animated avatar finish.
+  await assertSucceeds(
+    setDoc(doc(db, "ardyRooms/private/members/bob"), {
+      ...member("bob"),
+      frame: "aurora",
+    }),
+  );
+  await assertFails(
+    setDoc(doc(db, "ardyRooms/private/members/bob"), {
+      ...member("bob"),
+      frame: "sparkles",
+    }),
+  );
   await assertSucceeds(getDoc(doc(db, "ardyRooms/private")));
   await assertSucceeds(
     setDoc(
@@ -234,6 +247,12 @@ test("custom profiles are additive, bounded, safe and owner-writable", async () 
   await assertSucceeds(
     setDoc(doc(db, "ardyUsers/bob"), {
       ...rich,
+      frame: "nebula",
+    }),
+  );
+  await assertSucceeds(
+    setDoc(doc(db, "ardyUsers/bob"), {
+      ...rich,
       banner: "sunset",
       frame: "copper",
       nameStyle: "italic",
@@ -257,6 +276,7 @@ test("custom profiles are additive, bounded, safe and owner-writable", async () 
     { interests: [42] },
     { badge: "b".repeat(21) },
     { cardStyle: "neon" },
+    { frame: "laser" },
     { nowPlaying: "n".repeat(61) },
     { timeZone: "Europe/Dublin<script>" },
     { effect: "confetti" },
@@ -410,14 +430,49 @@ test("free-plan media: owners create chunked files; safe types and sizes only", 
       mediaMeta("bob", { type: "image/svg+xml" }),
     ),
   );
+  // Documents and archives are welcome alongside photos, video and audio.
+  for (const type of [
+    "application/zip",
+    "application/vnd.rar",
+    "application/x-7z-compressed",
+    "application/pdf",
+    "application/json",
+    "application/octet-stream",
+    "text/markdown",
+    "text/csv",
+    "video/x-matroska",
+    "audio/flac",
+  ])
+    await assertSucceeds(
+      setDoc(doc(bob, `ardyMedia/${type.replace(/\W/g, "")}`), mediaMeta("bob", { type })),
+    );
+  // Hundreds of megabytes: up to 512 MB across up to 560 chunks.
+  const big = "b".repeat(32);
+  await assertSucceeds(
+    setDoc(
+      doc(bob, `ardyMedia/${big}`),
+      mediaMeta("bob", {
+        type: "video/mp4",
+        name: "holiday-edit.mp4",
+        size: 500 * 1024 * 1024,
+        chunks: 530,
+      }),
+    ),
+  );
+  await assertSucceeds(
+    setDoc(doc(bob, `ardyMedia/${big}/chunks/529`), chunk()),
+  );
+  await assertFails(
+    setDoc(doc(bob, `ardyMedia/${big}/chunks/530`), chunk()),
+  );
   await assertFails(
     setDoc(
       doc(bob, `ardyMedia/${other}`),
-      mediaMeta("bob", { size: 10 * 1024 * 1024 + 1, chunks: 11 }),
+      mediaMeta("bob", { size: 512 * 1024 * 1024 + 1, chunks: 560 }),
     ),
   );
   await assertFails(
-    setDoc(doc(bob, `ardyMedia/${other}`), mediaMeta("bob", { chunks: 12 })),
+    setDoc(doc(bob, `ardyMedia/${other}`), mediaMeta("bob", { chunks: 561 })),
   );
   await assertFails(setDoc(doc(bob, "ardyMedia/short"), mediaMeta("bob")));
   // Owners can free their media; others cannot.
@@ -428,12 +483,13 @@ test("free-plan media: owners create chunked files; safe types and sizes only", 
 });
 test("messages accept Ardy media links but not arbitrary hosts", async () => {
   const db = env.authenticatedContext("bob").firestore();
-  const attachment = (url) => ({
+  const attachment = (url, overrides = {}) => ({
     path: "ardy/lounge/bob/m1/party.gif",
     url,
     name: "party.gif",
     type: "image/gif",
     size: 1200,
+    ...overrides,
   });
   await assertSucceeds(
     setDoc(doc(db, "ardyRooms/lounge/channels/general/messages/media-ok"), {
@@ -452,6 +508,33 @@ test("messages accept Ardy media links but not arbitrary hosts", async () => {
         attachment(`https://evil.example/ardy-chat-web/ardy-media/${MEDIA}`),
       ],
     }),
+  );
+  // Eight attachments per message, each up to 512 MB.
+  const many = Array.from({ length: 8 }, (_, i) =>
+    attachment(
+      `https://ardy03851-bit.github.io/ardy-chat-web/ardy-media/${MEDIA}`,
+      { name: `part-${i + 1}.zip`, type: "application/zip", size: 100 * 1024 * 1024 },
+    ),
+  );
+  await assertSucceeds(
+    setDoc(doc(db, "ardyRooms/lounge/channels/general/messages/media-many"), {
+      ...message("bob", ""),
+      attachments: many,
+    }),
+  );
+  await assertFails(
+    setDoc(
+      doc(db, "ardyRooms/lounge/channels/general/messages/media-too-many"),
+      {
+        ...message("bob", ""),
+        attachments: [
+          ...many,
+          attachment(
+            `https://ardy03851-bit.github.io/ardy-chat-web/ardy-media/${MEDIA}`,
+          ),
+        ],
+      },
+    ),
   );
 });
 

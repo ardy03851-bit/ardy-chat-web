@@ -21,7 +21,10 @@ import {
 export const MEDIA_BASE =
   "https://ardy03851-bit.github.io/ardy-chat-web/ardy-media/";
 export const CHUNK_BYTES = 960000;
-export const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+// Hundreds of megabytes per file: up to 512 MB, spread across up to 560
+// Firestore chunk documents (each just under the 1 MB document limit).
+export const MAX_MEDIA_BYTES = 512 * 1024 * 1024;
+export const MAX_MEDIA_CHUNKS = 560;
 const ID = /\/ardy-media\/([A-Za-z0-9]{32})(?:[?#].*)?$/;
 
 export function mediaId(url) {
@@ -60,10 +63,15 @@ function randomId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
-export async function uploadMedia(file, { name = file.name || "file" } = {}) {
+export async function uploadMedia(
+  file,
+  { name = file.name || "file", onProgress = null } = {},
+) {
   if (!file?.size) throw new Error("Empty files cannot be uploaded.");
   if (file.size > MAX_MEDIA_BYTES)
-    throw new Error("That file is too large. The limit is 10 MB.");
+    throw new Error(
+      "That file is too large. The limit is 512 MB — trim the file or share a link.",
+    );
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in to continue.");
   try {
@@ -73,6 +81,8 @@ export async function uploadMedia(file, { name = file.name || "file" } = {}) {
   }
   const id = randomId();
   const chunks = Math.ceil(file.size / CHUNK_BYTES);
+  if (chunks > MAX_MEDIA_CHUNKS)
+    throw new Error("That file is too large. The limit is 512 MB.");
   await write(`ardyMedia/${id}`, {
     ownerId: user.uid,
     type: file.type || "application/octet-stream",
@@ -82,16 +92,22 @@ export async function uploadMedia(file, { name = file.name || "file" } = {}) {
     createdAt: Date.now(),
   });
   const indexes = [...Array(chunks).keys()];
-  // Two chunk uploads at a time keeps slow connections responsive.
-  const workers = Array.from({ length: Math.min(2, chunks) }, async () => {
+  let done = 0;
+  const report = () =>
+    onProgress?.(Math.min(99, Math.round((done / chunks) * 100)));
+  // Three chunk uploads at a time keeps slow connections responsive while
+  // still pushing large files through at a good pace.
+  const workers = Array.from({ length: Math.min(3, chunks) }, async () => {
     while (indexes.length) {
       const index = indexes.shift();
       const slice = file.slice(index * CHUNK_BYTES, (index + 1) * CHUNK_BYTES);
       await write(
         `ardyMedia/${id}/chunks/${index}`,
         { data: new Base64Bytes(await blobToBase64(slice)) },
-        { timeout: 90000 },
+        { timeout: 180000 },
       );
+      done++;
+      report();
     }
   });
   try {
@@ -100,6 +116,7 @@ export async function uploadMedia(file, { name = file.name || "file" } = {}) {
     deleteMedia(mediaURL(id), chunks).catch(() => {});
     throw error;
   }
+  onProgress?.(100);
   return { id, url: mediaURL(id) };
 }
 
@@ -113,10 +130,16 @@ export async function deleteMedia(url, knownChunks) {
     if (!response.ok) return;
     chunks = Number((await response.json()).fields?.chunks?.integerValue || 0);
   }
-  for (let i = 0; i < chunks; i++)
-    await write(`ardyMedia/${id}/chunks/${i}`, null, { remove: true }).catch(
-      () => {},
+  // Large files can be hundreds of chunks; remove them in small batches.
+  for (let i = 0; i < chunks; i += 8) {
+    await Promise.all(
+      [...Array(Math.min(8, chunks - i)).keys()].map((j) =>
+        write(`ardyMedia/${id}/chunks/${i + j}`, null, { remove: true }).catch(
+          () => {},
+        ),
+      ),
     );
+  }
   await write(`ardyMedia/${id}`, null, { remove: true });
 }
 
@@ -135,14 +158,21 @@ export function loadMediaURL(url) {
         if (!metaResponse.ok) throw new Error("Media not found.");
         const meta = (await metaResponse.json()).fields || {};
         const chunks = Number(meta.chunks?.integerValue || 0);
-        const parts = await Promise.all(
-          [...Array(chunks).keys()].map(async (i) => {
-            const response = await fetch(`${base}/chunks/${i}${key()}`);
-            if (!response.ok) throw new Error("Media is incomplete.");
-            const body = await response.json();
-            return base64ToBytes(body.fields?.data?.bytesValue || "");
-          }),
-        );
+        // Fetch in batches: big files spread across hundreds of chunks.
+        const parts = [];
+        for (let start = 0; start < chunks; start += 12) {
+          const batch = await Promise.all(
+            [...Array(Math.min(12, chunks - start)).keys()].map(async (j) => {
+              const response = await fetch(
+                `${base}/chunks/${start + j}${key()}`,
+              );
+              if (!response.ok) throw new Error("Media is incomplete.");
+              const body = await response.json();
+              return base64ToBytes(body.fields?.data?.bytesValue || "");
+            }),
+          );
+          parts.push(...batch);
+        }
         const blob = new Blob(parts, {
           type: meta.type?.stringValue || "application/octet-stream",
         });
