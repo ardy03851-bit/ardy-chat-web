@@ -216,6 +216,24 @@ function preferencesForm() {
     ${toggle("motion", "Interface motion", "Smooth transitions, with system reduced motion respected.")}
     ${toggle("enterSend", "Enter to send", "Turn off to use Enter for a new line.")}
     ${toggle("notices", "In-app message notices", "Update the tab title when new messages arrive.")}
+    <div class="studio-rule"></div><h3 class="small-heading">Notifications and sound</h3>
+    <div class="form-field"><label>Desktop notifications</label><div class="segmented" role="radiogroup" aria-label="Desktop notifications">${[
+      ["off", "Off"],
+      ["mentions", "Mentions"],
+      ["all", "Everything"],
+    ]
+      .map(
+        ([value, label]) =>
+          `<button type="button" role="radio" aria-checked="${p.notify === value}" class="${p.notify === value ? "active" : ""}" data-studio-action="notify" data-value="${value}">${label}</button>`,
+      )
+      .join(
+        "",
+      )}</div><p class="field-hint">${typeof Notification === "undefined" ? "This browser doesn’t support notifications." : Notification.permission === "denied" ? "Notifications are blocked for this site in your browser settings." : "Shown while Ardy is open in another tab or window. Do not disturb silences them."}</p></div>
+    ${toggle("sounds", "Soft sounds", "A gentle chime for new messages and a brighter one for mentions.")}
+    ${toggle("celebrate", "Celebrations", "Confetti for congrats, birthdays and 🎉.")}
+    <div class="studio-rule"></div><h3 class="small-heading">Conversation</h3>
+    ${toggle("grouping", "Group messages", "Stack messages sent close together by the same person.")}
+    ${toggle("clock24", "24-hour clock", "Show times like 18:30 instead of 6:30 PM.")}
     <div class="studio-rule"></div><h3 class="small-heading">Privacy on this device</h3><p class="field-hint">Visited conversations and drafts stay in this browser. Clear them on shared devices. Clearing history reloads Ardy.</p>
     <button type="button" class="secondary-button full-width" data-action="confirm-clear-cache"><i data-lucide="hard-drive"></i> Clear offline history</button>
     ${hooks.getUser() ? '<button type="button" class="danger-button full-width" data-action="signout">Sign out</button>' : ""}`;
@@ -542,6 +560,21 @@ export function initProfiles(config) {
       }
       if (action === "palette") {
         await setPreferences({ palette: value });
+        return renderStudio();
+      }
+      if (action === "notify") {
+        if (
+          value !== "off" &&
+          typeof Notification !== "undefined" &&
+          Notification.permission === "default"
+        )
+          await Notification.requestPermission();
+        const granted =
+          typeof Notification !== "undefined" &&
+          Notification.permission === "granted";
+        if (value !== "off" && !granted)
+          hooks.toast?.("Allow notifications in your browser to turn this on.");
+        await setPreferences({ notify: granted ? value : "off" });
         return renderStudio();
       }
       if (action === "preference") {

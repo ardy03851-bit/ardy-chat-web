@@ -144,7 +144,8 @@ test("search combines text, author, attachment and date filters", () => {
 });
 
 test("profile customisation fields are bounded and fall back safely", async () => {
-  const { normalizeProfile, profileChecklist } = await import("../src/utils.js");
+  const { normalizeProfile, profileChecklist } =
+    await import("../src/utils.js");
   const p = normalizeProfile({
     name: "Jay",
     badge: "b".repeat(40),
@@ -161,6 +162,76 @@ test("profile customisation fields are bounded and fall back safely", async () =
   assert.equal(p.frame, "copper");
   assert.equal(p.nameStyle, "metal");
   assert.equal(p.timeZone, "");
-  assert.equal(normalizeProfile({ timeZone: "Europe/Dublin" }).timeZone, "Europe/Dublin");
-  assert.ok(profileChecklist(p).some(([label, ok]) => label === "Now playing" && ok));
+  assert.equal(
+    normalizeProfile({ timeZone: "Europe/Dublin" }).timeZone,
+    "Europe/Dublin",
+  );
+  assert.ok(
+    profileChecklist(p).some(([label, ok]) => label === "Now playing" && ok),
+  );
+});
+
+import {
+  parseCommand,
+  mentionsUser,
+  youtubeId,
+  groupedWith,
+  dayLabel,
+} from "../src/utils.js";
+test("rich text: mentions, spoilers, code blocks and quotes stay escaped", () => {
+  const html = richText(
+    "hey @Ada Lovelace ||boo|| <b>\n```\n<x>\n```\n> quoted",
+    {
+      mentions: ["Ada Lovelace"],
+      me: "Ada Lovelace",
+    },
+  );
+  assert.match(html, /<span class="mention mention-me">@Ada Lovelace<\/span>/);
+  assert.match(html, /class="spoiler"[^>]*>boo<\/span>/);
+  assert.match(html, /<pre class="code-block"><code>&lt;x&gt;<\/code><\/pre>/);
+  assert.match(html, /<span class="quote-line">quoted<\/span>/);
+  assert.doesNotMatch(html, /<b>/);
+  assert.match(
+    richText("see https://a.com/x_y_z ok"),
+    /href="https:\/\/a.com\/x_y_z"/,
+  );
+});
+test("slash commands", () => {
+  assert.equal(parseCommand("/shrug fine").text, "fine ¯\\_(ツ)_/¯");
+  assert.equal(
+    parseCommand("/flip", () => 0.1).text,
+    "🪙 flipped a copper coin: **Heads**",
+  );
+  assert.equal(
+    parseCommand("/roll 2d6", () => 0.99).text,
+    "🎲 rolled 2d6: **6 + 6 = 12**",
+  );
+  assert.ok(parseCommand("/roll banana").error);
+  assert.deepEqual(parseCommand("/poll Lunch? | Soup | Salad | Soup").poll, {
+    question: "Lunch?",
+    options: ["Soup", "Salad"],
+  });
+  assert.ok(parseCommand("/poll Only | one").error);
+  assert.equal(parseCommand("/spoiler it ends").text, "||it ends||");
+  assert.equal(parseCommand("/unknown thing"), null);
+  assert.equal(parseCommand("not a command"), null);
+});
+test("mentions, YouTube links, grouping and day labels", () => {
+  assert.ok(mentionsUser("hi @everyone", "x"));
+  assert.ok(mentionsUser("yo @Ada Lovelace!", "Ada Lovelace"));
+  assert.ok(!mentionsUser("email ada@x.com", "Bob"));
+  assert.equal(
+    youtubeId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1"),
+    "dQw4w9WgXcQ",
+  );
+  assert.equal(youtubeId("https://youtu.be/dQw4w9WgXcQ"), "dQw4w9WgXcQ");
+  assert.equal(youtubeId("https://example.com/watch?v=dQw4w9WgXcQ"), "");
+  const t = new Date(2026, 0, 2, 12).getTime();
+  const a = { senderId: "a", sentAt: t };
+  assert.ok(groupedWith(a, { senderId: "a", sentAt: t + 60000 }));
+  assert.ok(!groupedWith(a, { senderId: "b", sentAt: t + 60000 }));
+  assert.ok(!groupedWith(a, { senderId: "a", sentAt: t + 600000 }));
+  assert.ok(!groupedWith(a, { senderId: "a", sentAt: t + 1000, poll: {} }));
+  assert.equal(dayLabel(t, t + 3600000), "Today");
+  assert.equal(dayLabel(t, t + 86400000), "Yesterday");
 });

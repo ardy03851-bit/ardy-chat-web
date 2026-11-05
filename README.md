@@ -7,8 +7,26 @@ A human-to-human chat app with a copper-and-ink interface. Built as a static `in
 
 The interface is published independently of Firebase activation. Check the production setup below before inviting people: the client configuration alone does not activate Google OAuth, live messages, or uploads.
 
+## What's new — the big update
 
-## What's new
+- **Polls** — the vote button in the composer, or `/poll Question | Option A | Option B`. Votes are live, and tapping your vote again takes it back.
+- **Pinned messages** — pin from a message's action bar. The pin icon in the channel header shows the count and opens the list. Room owners, DM participants and staff can pin.
+- **Moderation** — owners, moderators and developers (via `ardyRoles` badges) and room owners can remove any message. It's replaced with a "removed by a moderator" note.
+- **@mentions** — type `@` for suggestions. Mentions of you are highlighted, and `@everyone` / `@here` work.
+- **Slash commands** — type `/` to see them: `/poll`, `/me`, `/shrug`, `/tableflip`, `/unflip`, `/lenny`, `/spoiler`, `/shout`, `/flip`, `/roll 2d6`.
+- **Richer formatting** — `**bold**`, `_italic_`, `~~strike~~`, `` `code` ``, fenced code blocks, `||spoilers||` and `> quotes`.
+- **YouTube previews** — links become a privacy-friendly player that only loads when you press play.
+- **Unread dots** — channels with new messages get a dot, and an `@` dot if you were mentioned.
+- **Notifications and sound** — optional desktop notifications (off, mentions, everything), soft chimes, and a "N new messages" jump button.
+- **Celebrations** — "congrats", "happy birthday" or 🎉 sets off confetti (you can turn this off).
+- **Cleaner conversations** — consecutive messages are grouped, there are date dividers, and a reply quote jumps to the original message.
+- **More preferences** — a 24-hour clock, message grouping, sounds and celebrations, all in Profile studio → App preferences.
+- **Keyboard shortcuts** — press `?` anywhere.
+- **Phones** — tap a message to show its actions instead of seeing them under every message.
+
+> Publish the updated `firestore.rules` before using polls, pins or moderation. Until then those actions are rejected.
+
+## Earlier updates
 
 - **Role badges** (owner, developer, moderator, supporter, early member, or your own) assigned from the Firebase console; see "Role badges" below.
 - **Copper coin tips:** a 3D coin reaction with a coin-burst animation.

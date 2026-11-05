@@ -60,6 +60,20 @@ import {
   UsersRound,
   Video,
   X,
+  Pin,
+  PinOff,
+  Vote,
+  Bell,
+  BellRing,
+  Keyboard,
+  PartyPopper,
+  Play,
+  AtSign,
+  ShieldX,
+  Volume2,
+  Youtube,
+  Quote,
+  Eye,
 } from "lucide";
 import {
   doc,
@@ -80,6 +94,7 @@ import {
   onBadges,
   badgeIconsHTML,
   isOwner,
+  isStaff,
 } from "./badges.js";
 import {
   auth,
@@ -108,6 +123,13 @@ import {
   searchMessages,
   AVAILABILITY,
   REACTIONS,
+  mentionsUser,
+  youtubeId,
+  dayKey,
+  dayLabel,
+  groupedWith,
+  SLASH_COMMANDS,
+  parseCommand,
 } from "./utils.js";
 import {
   initProfiles,
@@ -128,6 +150,20 @@ import {
 
 const $ = (selector) => document.querySelector(selector);
 const icons = {
+  Pin,
+  PinOff,
+  Vote,
+  Bell,
+  BellRing,
+  Keyboard,
+  PartyPopper,
+  Play,
+  AtSign,
+  ShieldX,
+  Volume2,
+  Youtube,
+  Quote,
+  Eye,
   ArrowDown,
   ArrowRight,
   ArrowUp,
@@ -225,6 +261,9 @@ const state = {
   draftMap: new Map(),
   searchFilter: "all",
   clearing: false,
+  pins: new Map(),
+  latest: {},
+  unseen: 0,
 };
 let roomEpoch = 0,
   navigationEpoch = 0,
@@ -512,6 +551,8 @@ function renderChannels() {
       ),
     );
   if (changed.some(Boolean)) iconsNow();
+  renderUnread();
+  renderPinCount();
 }
 function dmName(room) {
   return (
@@ -574,21 +615,108 @@ function renderRoom() {
   renderChannels();
 }
 const textHTML = richText;
+function messageHTML(
+  m,
+  { grouped, names, myName, mayPin, mayModerate, clock24 },
+) {
+  const own = m.senderId === state.user?.uid;
+  const date = new Date(m.sentAt || Date.now());
+  const id = esc(m.id);
+  const time = date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: !clock24,
+  });
+  const me = /^\/me\s/.test(m.text || "");
+  const mentioned = !own && !m.deleted && mentionsUser(m.text, myName);
+  const pinned = state.pins.has(`${state.channel}_${m.id}`);
+  const yt =
+    !m.deleted && !(m.attachments || []).length ? youtubeId(m.text) : "";
+  const text = m.deleted
+    ? m.removedBy && m.removedBy !== m.senderId
+      ? "This message was removed by a moderator."
+      : "This message was deleted."
+    : me
+      ? `<em class="me-action">${esc(m.senderName)} ${textHTML(m.text.slice(4), { mentions: names, me: myName })}</em>`
+      : textHTML(m.text, { mentions: names, me: myName });
+  const btn = (action, icon, label) =>
+    `<button class="icon-button" data-action="${action}" data-id="${id}" aria-label="${label}" title="${label}"><i data-lucide="${icon}"></i></button>`;
+  const actions = m.deleted
+    ? ""
+    : `<div class="message-actions">${btn("reply", "reply", "Reply")}${`<button class="icon-button" data-action="react-menu" data-id="${id}" aria-label="React to message" title="React" aria-haspopup="true"><i data-lucide="smile-plus"></i></button>`}${btn("save-message", "bookmark", "Save for later")}${m.text ? btn("copy-message", "copy", "Copy text") : ""}${mayPin ? btn(pinned ? "unpin" : "pin", pinned ? "pin-off" : "pin", pinned ? "Unpin" : "Pin message") : ""}${own ? (m.poll ? "" : btn("edit-message", "pencil", "Edit")) + btn("delete-message", "trash-2", "Delete") : (mayModerate ? btn("mod-remove", "shield-x", "Remove as moderator") : "") + btn("report", "flag", "Report")}</div>`;
+  return `<article class="message${m.deleted ? " deleted" : ""}${grouped ? " grouped" : ""}${isOwner(m.senderId) ? " from-owner" : ""}${mentioned ? " mentions-me" : ""}${pinned ? " is-pinned" : ""}" data-message-id="${id}" id="msg-${id}">
+    <button class="message-author-avatar" data-action="person" data-id="${esc(m.senderId)}" aria-label="View ${esc(m.senderName)}’s profile" ${grouped ? 'tabindex="-1"' : ""}>${grouped ? `<time class="grouped-time" datetime="${date.toISOString()}">${esc(time)}</time>` : avatar(m)}</button><div class="message-body">${grouped ? "" : `<div class="message-meta"><button class="message-author-name" data-action="person" data-id="${esc(m.senderId)}">${esc(m.senderName)}</button>${badgeIconsHTML(m.senderId)}<time datetime="${date.toISOString()}" title="${esc(date.toLocaleString())}">${esc(time)}</time>${m.editedAt && !m.deleted ? '<span class="muted system-label">edited</span>' : ""}${pinned ? '<span class="pinned-label"><i data-lucide="pin"></i>Pinned</span>' : ""}</div>`}
+    ${m.reply && !m.deleted ? `<button class="message-reply" data-action="jump-message" data-id="${esc(m.reply.id)}"><i data-lucide="reply"></i><strong>${esc(m.reply.name)}</strong> ${esc(m.reply.text.slice(0, 120))}</button>` : ""}
+    ${m.text || m.deleted ? `<div class="message-text">${text}${grouped && m.editedAt && !m.deleted ? ' <span class="muted system-label">edited</span>' : ""}</div>` : ""}
+    ${m.poll && !m.deleted ? pollHTML(m) : ""}
+    ${yt ? `<button class="youtube-embed" data-action="youtube" data-id="${yt}" aria-label="Play YouTube video"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy" width="480" height="270"><span class="youtube-play"><i data-lucide="play"></i></span><span class="youtube-label"><i data-lucide="youtube"></i> YouTube</span></button>` : ""}
+    ${!m.deleted ? (m.attachments || []).map((a) => attachmentHTML(a)).join("") : ""}
+    ${actions}
+    <div class="message-reactions" id="reactions-${id}"></div></div></article>`;
+}
+function pollHTML(m) {
+  const data = pollCache.get(`${state.roomId}:${state.channel}:${m.id}`) || {
+    counts: [],
+    mine: null,
+    total: 0,
+  };
+  const total = data.total || 0;
+  return `<div class="poll-card" id="poll-${esc(m.id)}"><div class="poll-head"><i data-lucide="vote"></i><span>Poll</span></div><strong class="poll-question">${esc(m.poll.question)}</strong><div class="poll-options">${m.poll.options
+    .map((option, i) => {
+      const count = data.counts[i] || 0;
+      const pct = total ? Math.round((count / total) * 100) : 0;
+      return `<button class="poll-option${data.mine === i ? " voted" : ""}" data-action="vote" data-id="${esc(m.id)}" data-option="${i}" aria-pressed="${data.mine === i}" style="--pct:${pct}%"><span class="poll-fill"></span><span class="poll-label">${data.mine === i ? '<i data-lucide="check"></i>' : ""}${esc(option)}</span><span class="poll-pct">${total ? pct + "%" : ""}</span></button>`;
+    })
+    .join(
+      "",
+    )}</div><span class="poll-total">${total} ${total === 1 ? "vote" : "votes"}${data.mine != null ? " · tap again to take back your vote" : ""}</span></div>`;
+}
+function canPinHere() {
+  if (!state.user) return false;
+  return (
+    state.room?.ownerId === state.user.uid ||
+    isStaff(state.user.uid) ||
+    (state.room?.type === "dm" &&
+      state.room.memberIds?.includes(state.user.uid))
+  );
+}
+function canModerate() {
+  return (
+    !!state.user &&
+    state.room?.type !== "dm" &&
+    (state.room?.ownerId === state.user.uid || isStaff(state.user.uid))
+  );
+}
 function renderMessages({ scroll = false } = {}) {
   const pane = $("#message-scroll"),
     nearBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 180;
-  const items = state.messages.map((m) => {
-    const own = m.senderId === state.user?.uid;
-    const date = new Date(m.sentAt || Date.now());
-    const html = `<article class="message ${m.deleted ? "deleted" : ""}${isOwner(m.senderId) ? " from-owner" : ""}" data-message-id="${esc(m.id)}" id="msg-${esc(m.id)}">
-    <button class="message-author-avatar" data-action="person" data-id="${esc(m.senderId)}" aria-label="View ${esc(m.senderName)}’s profile">${avatar(m)}</button><div class="message-body"><div class="message-meta"><button class="message-author-name" data-action="person" data-id="${esc(m.senderId)}">${esc(m.senderName)}</button>${badgeIconsHTML(m.senderId)}<time datetime="${date.toISOString()}" title="${esc(date.toLocaleString())}">${date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>${m.editedAt ? '<span class="muted system-label">edited</span>' : ""}</div>
-    ${m.reply && !m.deleted ? `<div class="message-reply">${esc(m.reply.name)}: ${esc(m.reply.text.slice(0, 120))}</div>` : ""}
-    <p class="message-text">${m.deleted ? "This message was deleted." : textHTML(m.text)}</p>
-    ${!m.deleted ? (m.attachments || []).map((a) => attachmentHTML(a)).join("") : ""}
-    ${!m.deleted ? `<div class="message-actions"><button class="icon-button" data-action="reply" data-id="${esc(m.id)}" aria-label="Reply to message" title="Reply"><i data-lucide="reply"></i></button><button class="icon-button" data-action="react-menu" data-id="${esc(m.id)}" aria-label="React to message" title="React" aria-haspopup="true"><i data-lucide="smile-plus"></i></button><button class="icon-button" data-action="save-message" data-id="${esc(m.id)}" aria-label="Save message" title="Save for later"><i data-lucide="bookmark"></i></button>${own ? `<button class="icon-button" data-action="edit-message" data-id="${esc(m.id)}" aria-label="Edit message" title="Edit"><i data-lucide="pencil"></i></button><button class="icon-button" data-action="delete-message" data-id="${esc(m.id)}" aria-label="Delete message" title="Delete"><i data-lucide="trash-2"></i></button>` : `<button class="icon-button" data-action="report" data-id="${esc(m.id)}" aria-label="Report message" title="Report"><i data-lucide="flag"></i></button>`}</div>` : ""}
-    <div class="message-reactions" id="reactions-${esc(m.id)}"></div></div></article>`;
-    return { key: m.id, html };
-  });
+  const prefs = getPreferences();
+  const names = state.members.map((m) => m.name);
+  const myName = state.profile?.name || "";
+  const mayPin = canPinHere();
+  const mayModerate = canModerate();
+  const items = [];
+  let prev = null;
+  for (const m of state.messages) {
+    if (!prev || dayKey(prev.sentAt) !== dayKey(m.sentAt))
+      items.push({
+        key: `day-${dayKey(m.sentAt)}`,
+        html: `<div class="date-divider" role="separator"><span>${esc(dayLabel(m.sentAt))}</span></div>`,
+      });
+    const grouped = prefs.grouping && groupedWith(prev, m);
+    prev = m;
+    items.push({
+      key: m.id,
+      html: messageHTML(m, {
+        grouped,
+        names,
+        myName,
+        mayPin,
+        mayModerate,
+        clock24: prefs.clock24,
+      }),
+    });
+  }
   const list = $("#messages");
   const sameRoom = list.dataset.room === `${state.roomId}:${state.channel}`;
   list.dataset.room = `${state.roomId}:${state.channel}`;
@@ -629,7 +757,7 @@ function renderMessages({ scroll = false } = {}) {
   if (scroll || nearBottom)
     requestAnimationFrame(() => {
       if (state.messages.length) pane.scrollTop = pane.scrollHeight;
-      $("#jump-latest").classList.add("hidden");
+      hideJump();
     });
 }
 function attachmentHTML(a) {
@@ -781,6 +909,16 @@ async function subscribeRoom({ scroll = true } = {}) {
       { includeMetadataChanges: true },
       (snap) => {
         if (epoch !== roomEpoch) return;
+        if (state.ready && !snap.metadata.fromCache)
+          for (const change of snap.docChanges())
+            if (
+              change.type === "added" &&
+              !change.doc.metadata.hasPendingWrites
+            )
+              handleIncoming(
+                { id: change.doc.id, ...change.doc.data() },
+                channel,
+              );
         state.messages = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
           .reverse();
@@ -793,6 +931,7 @@ async function subscribeRoom({ scroll = true } = {}) {
           room: state.room,
         });
         subscribeReactions();
+        markRead();
         if (!snap.metadata.fromCache) {
           state.backendError = "";
           updateNetwork();
@@ -817,7 +956,220 @@ async function subscribeRoom({ scroll = true } = {}) {
       connectionError,
     ),
   );
+  state.unsub.push(
+    onSnapshot(
+      collection(db, "ardyRooms", roomId, "pins"),
+      (snap) => {
+        if (epoch !== roomEpoch) return;
+        state.pins = new Map(
+          snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]),
+        );
+        renderMessages();
+        renderPinCount();
+      },
+      () => {},
+    ),
+  );
+  // Latest message per channel, for unread dots and notifications from other channels.
+  if (state.room?.type !== "dm")
+    for (const [c] of channels) {
+      let primed = false;
+      state.unsub.push(
+        onSnapshot(
+          query(
+            collection(db, "ardyRooms", roomId, "channels", c, "messages"),
+            orderBy("sentAt", "desc"),
+            limit(1),
+          ),
+          (snap) => {
+            if (epoch !== roomEpoch) return;
+            const d = snap.docs[0];
+            const latest = d ? { id: d.id, ...d.data() } : null;
+            const before = state.latest[c];
+            state.latest[c] = latest;
+            if (
+              primed &&
+              latest &&
+              c !== state.channel &&
+              before?.id !== latest.id &&
+              !snap.metadata.hasPendingWrites
+            )
+              handleIncoming(latest, c);
+            if (!snap.metadata.fromCache) primed = true;
+            renderUnread();
+          },
+          () => {},
+        ),
+      );
+    }
   await updatePresence();
+}
+// ---------- Unread, notifications, sounds, celebrations ----------
+const readKey = (channel) =>
+  `ardy-read:${state.user?.uid}:${state.roomId}:${channel}`;
+function markRead() {
+  if (document.visibilityState !== "visible" || !state.user) return;
+  const last = state.messages.at(-1);
+  if (!last) return;
+  const stored = Number(localStorage.getItem(readKey(state.channel)) || 0);
+  if (last.sentAt > stored)
+    localStorage.setItem(readKey(state.channel), String(last.sentAt));
+  renderUnread();
+}
+function renderUnread() {
+  for (const button of document.querySelectorAll(
+    '#channels [data-action="channel"]',
+  )) {
+    const c = button.dataset.id;
+    const latest = state.latest[c];
+    const unread =
+      c !== state.channel &&
+      !!latest &&
+      latest.senderId !== state.user?.uid &&
+      latest.sentAt > Number(localStorage.getItem(readKey(c)) || 0);
+    const mention = unread && mentionsUser(latest.text, state.profile?.name);
+    button.classList.toggle("has-unread", unread);
+    button.classList.toggle("has-mention", mention);
+    let pip = button.querySelector(".unread-pip");
+    if (unread && !pip) {
+      button.insertAdjacentHTML(
+        "beforeend",
+        '<span class="unread-pip" aria-label="Unread"></span>',
+      );
+      pip = button.querySelector(".unread-pip");
+    } else if (!unread && pip) pip.remove();
+    if (pip) pip.textContent = mention ? "@" : "";
+  }
+}
+let audioContext = null;
+function chime(strong = false) {
+  try {
+    audioContext ||= new AudioContext();
+    const now = audioContext.currentTime;
+    for (const [i, freq] of (strong ? [784, 1046] : [660]).entries()) {
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, now + i * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.06, now + i * 0.11 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.35);
+      osc.connect(gain).connect(audioContext.destination);
+      osc.start(now + i * 0.11);
+      osc.stop(now + i * 0.11 + 0.4);
+    }
+  } catch {}
+}
+const CELEBRATE =
+  /\b(congrats|congratulations|happy birthday|hooray|woo+hoo+|we did it)\b|🎉|🥳|🎊/i;
+function handleIncoming(m, channel) {
+  if (!m || m.senderId === state.user?.uid || m.deleted) return;
+  const prefs = getPreferences();
+  const busy = state.profile?.availability === "busy";
+  const mention = mentionsUser(m.text, state.profile?.name);
+  const hidden = document.visibilityState !== "visible";
+  if (hidden && !state.muted) {
+    state.unseen++;
+    document.title = `(${state.unseen}) ${mention ? "You were mentioned" : "New message"} · Ardy`;
+  }
+  if (prefs.sounds && !busy && (hidden || channel !== state.channel || mention))
+    chime(mention);
+  if (
+    prefs.notify !== "off" &&
+    !busy &&
+    "Notification" in window &&
+    Notification.permission === "granted" &&
+    (hidden || channel !== state.channel) &&
+    (prefs.notify === "all" || mention)
+  ) {
+    const roomId = state.roomId;
+    try {
+      const n = new Notification(
+        `${m.senderName}${state.room?.type === "dm" ? "" : " in #" + channel}`,
+        {
+          body: m.poll
+            ? `📊 ${m.poll.question}`
+            : (m.text || "Sent an attachment")
+                .replace(/^\/me /, m.senderName + " ")
+                .slice(0, 160),
+          icon:
+            safeURL(m.senderPhoto, { image: true }) ||
+            `${import.meta.env.BASE_URL}icons/icon-192.png`,
+          tag: m.id,
+        },
+      );
+      n.onclick = () => {
+        window.focus();
+        n.close();
+        if (state.roomId !== roomId || state.channel !== channel)
+          openRoom(roomId, channel);
+      };
+    } catch {}
+  }
+  if (
+    channel === state.channel &&
+    !hidden &&
+    prefs.celebrate &&
+    CELEBRATE.test(m.text || "")
+  )
+    confetti();
+  if (channel === state.channel && !nearBottom()) {
+    state.newBelow = (state.newBelow || 0) + 1;
+    const jump = $("#jump-latest");
+    jump.classList.remove("hidden");
+    const label = jump.querySelector("span");
+    if (label)
+      label.textContent = `${state.newBelow} new message${state.newBelow === 1 ? "" : "s"}`;
+  }
+}
+function confetti() {
+  if (
+    !getPreferences().motion ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  const colors = [
+    "#e8a17e",
+    "#f3c3a0",
+    "#c97b52",
+    "#fff1e4",
+    "#9b5a3a",
+    "#f2b04a",
+  ];
+  const layer = document.createElement("div");
+  layer.className = "confetti-layer";
+  layer.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 70; i++) {
+    const piece = document.createElement("i");
+    piece.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};--dx:${(Math.random() - 0.5) * 240}px;--r:${Math.random() * 900 - 450}deg;--d:${1.6 + Math.random() * 1.4}s;--delay:${Math.random() * 0.35}s;width:${5 + Math.random() * 6}px;height:${8 + Math.random() * 8}px`;
+    if (i % 7 === 0) piece.className = "coin-piece";
+    layer.append(piece);
+  }
+  document.body.append(layer);
+  setTimeout(() => layer.remove(), 3600);
+}
+function hideJump() {
+  const jump = $("#jump-latest");
+  jump.classList.add("hidden");
+  state.newBelow = 0;
+  const label = jump.querySelector("span");
+  if (label) label.textContent = "Latest messages";
+}
+function nearBottom() {
+  const box = $("#message-scroll");
+  return !box || box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+}
+function renderPinCount() {
+  const here = [...state.pins.values()].filter(
+    (p) => p.channel === state.channel,
+  );
+  const button = $("#pins-button");
+  if (!button) return;
+  button.classList.toggle("hidden", !state.user);
+  setHTML(
+    button.querySelector(".pin-count"),
+    here.length ? String(here.length) : "",
+  );
 }
 const reactionUnsub = new Map(),
   reactionCache = new Map();
@@ -840,8 +1192,58 @@ const reactionGlyph = (kind) =>
   kind === "coin"
     ? `<span class="reaction-emoji reaction-coin"><img src="${import.meta.env.BASE_URL}badges/coin.webp" alt="" width="18" height="18"></span>`
     : `<span class="reaction-emoji">${REACTIONS[kind]}</span>`;
+const voteUnsub = new Map(),
+  pollCache = new Map();
+function subscribeVotes() {
+  const polls = state.messages.filter((m) => m.poll && !m.deleted).slice(-20);
+  const needed = new Set(
+    polls.map((m) => `${state.roomId}:${state.channel}:${m.id}`),
+  );
+  for (const [key, unsubscribe] of voteUnsub)
+    if (!needed.has(key)) {
+      unsubscribe();
+      voteUnsub.delete(key);
+    }
+  for (const m of polls) {
+    const key = `${state.roomId}:${state.channel}:${m.id}`;
+    if (voteUnsub.has(key)) continue;
+    voteUnsub.set(
+      key,
+      onSnapshot(
+        collection(db, messagePath(m.id), "votes"),
+        (snap) => {
+          const counts = [];
+          let mine = null;
+          for (const d of snap.docs) {
+            const option = d.data().option;
+            if (!Number.isInteger(option)) continue;
+            counts[option] = (counts[option] || 0) + 1;
+            if (d.id === state.user?.uid) mine = option;
+          }
+          pollCache.set(key, { counts, mine, total: snap.size });
+          if (key === `${state.roomId}:${state.channel}:${m.id}`)
+            renderMessages();
+        },
+        () => {},
+      ),
+    );
+  }
+}
+async function vote(id, option) {
+  if (!ensureUser()) return;
+  const key = `${state.roomId}:${state.channel}:${id}`;
+  const current = pollCache.get(key)?.mine;
+  const path = `${messagePath(id)}/votes/${state.user.uid}`;
+  try {
+    if (current === option) await write(path, null, { remove: true });
+    else await write(path, { option });
+  } catch (e) {
+    showError(e);
+  }
+}
 function subscribeReactions() {
   if (!navigator.onLine) return;
+  subscribeVotes();
   const needed = new Set(
     state.messages
       .filter((m) => !m.deleted)
@@ -922,7 +1324,7 @@ async function openRoom(id, channel = "general") {
   persistDraft();
   clearRoomListeners();
   lastRenderedMessage = "";
-  $("#jump-latest").classList.add("hidden");
+  hideJump();
   state.roomId = id;
   state.channel = channel;
   state.messages = [];
@@ -975,12 +1377,22 @@ async function openRoom(id, channel = "general") {
   }
   await subscribeRoom();
 }
-async function sendMessage(event) {
+async function sendMessage(event, extra = null) {
   event?.preventDefault();
   if (!ensureUser() || state.sending) return;
-  const raw = $("#message-input").value,
-    text = raw.trim();
-  if (!text && !state.attachments.length) return;
+  closeSuggest();
+  const raw = $("#message-input").value;
+  let text = raw.trim();
+  let poll = extra?.poll || null;
+  if (!extra && text.startsWith("/")) {
+    const command = parseCommand(text);
+    if (command?.error) return toast(command.error);
+    if (command) {
+      text = command.text;
+      poll = command.poll || null;
+    }
+  }
+  if (!text && !state.attachments.length && !poll) return;
   if (text.length > 4000)
     return toast("Keep each message under 4,000 characters.");
   state.sending = true;
@@ -1020,15 +1432,17 @@ async function sendMessage(event) {
       attachments,
       reply,
       deleted: false,
+      ...(poll ? { poll } : {}),
     };
     await write(`ardyRooms/${roomId}/channels/${channel}/messages/${id}`, data);
+    if (getPreferences().celebrate && CELEBRATE.test(text)) confetti();
     const key = draftPath(userId, roomId, channel);
     if (
       roomId === state.roomId &&
       channel === state.channel &&
       userId === state.user?.uid
     ) {
-      if ($("#message-input").value === raw) {
+      if (!extra && $("#message-input").value === raw) {
         $("#message-input").value = "";
         $("#message-input").style.height = "auto";
       }
@@ -1604,14 +2018,259 @@ function searchResults(value) {
     : `<div class="search-empty"><i data-lucide="search"></i><strong>${state.messages.length ? "No matching moments." : "A fresh conversation."}</strong><p>${state.messages.length ? "Try a different word or choose another filter." : "Messages will be searchable here after your first conversation."}</p></div>`;
   iconsNow();
 }
-async function jumpMessage(id) {
+async function jumpMessage(id, channel) {
   $("#modal").close();
+  if (channel && channel !== state.channel) {
+    await openRoom(state.roomId, channel);
+    await new Promise((r) => setTimeout(r, 450));
+  }
   const node = $(`#msg-${CSS.escape(id)}`);
   if (node) {
     node.scrollIntoView({ behavior: "smooth", block: "center" });
     node.classList.add("highlight-message");
     setTimeout(() => node.classList.remove("highlight-message"), 2200);
   } else toast("That message is outside the latest 100 loaded messages.");
+}
+// ---------- Polls ----------
+function pollComposer() {
+  if (!ensureUser()) return;
+  modal(
+    "Ask the room.",
+    `<form id="poll-form"><label for="poll-question">QUESTION</label><input id="poll-question" class="field" maxlength="200" required placeholder="Where should we eat tonight?"><label>OPTIONS</label><div id="poll-options" class="poll-builder">${[
+      1, 2,
+    ]
+      .map(
+        (n) =>
+          `<input class="field poll-option-input" maxlength="80" placeholder="Option ${n}" ${n < 3 ? "required" : ""}>`,
+      )
+      .join(
+        "",
+      )}</div><button type="button" class="secondary-button" data-action="add-poll-option"><i data-lucide="plus"></i> Add option</button><p class="modal-hint">Up to 6 options. Everyone gets one vote and can change it. Tip: you can also type <code>/poll Question | Option | Option</code>.</p><button class="primary-button full-width">Post poll<i data-lucide="arrow-up-right"></i></button></form>`,
+  );
+  setTimeout(() => $("#poll-question")?.focus(), 50);
+}
+function addPollOption() {
+  const box = $("#poll-options");
+  if (!box || box.children.length >= 6)
+    return toast("Polls can have up to 6 options.");
+  box.insertAdjacentHTML(
+    "beforeend",
+    `<input class="field poll-option-input" maxlength="80" placeholder="Option ${box.children.length + 1}">`,
+  );
+  box.lastElementChild.focus();
+}
+async function sendPoll(poll) {
+  if (!ensureUser()) return;
+  const id = uid();
+  try {
+    await write(
+      `ardyRooms/${state.roomId}/channels/${state.channel}/messages/${id}`,
+      {
+        senderId: state.user.uid,
+        senderName: state.profile.name,
+        senderPhoto: state.profile.photoURL || "",
+        text: "",
+        sentAt: Date.now(),
+        attachments: [],
+        reply: null,
+        deleted: false,
+        poll,
+      },
+    );
+    $("#modal").close();
+  } catch (e) {
+    showError(e);
+  }
+}
+// ---------- Pins ----------
+async function pinMessage(id) {
+  const m = state.messages.find((x) => x.id === id);
+  if (!m || !canPinHere()) return;
+  try {
+    await write(`ardyRooms/${state.roomId}/pins/${state.channel}_${id}`, {
+      messageId: id,
+      channel: state.channel,
+      text: (m.poll ? "📊 " + m.poll.question : m.text || "Attachment").slice(
+        0,
+        300,
+      ),
+      senderName: m.senderName.slice(0, 48),
+      senderId: m.senderId,
+      pinnedBy: state.user.uid,
+      pinnedAt: Date.now(),
+    });
+    toast("Pinned for everyone in this channel.");
+  } catch (e) {
+    showError(e);
+  }
+}
+async function unpinMessage(id, channel = state.channel) {
+  try {
+    await write(`ardyRooms/${state.roomId}/pins/${channel}_${id}`, null, {
+      remove: true,
+    });
+    if ($("#modal").open && $("#pins-list")) showPins();
+  } catch (e) {
+    showError(e);
+  }
+}
+function showPins() {
+  const pins = [...state.pins.values()].sort((a, b) => b.pinnedAt - a.pinnedAt);
+  const mayPin = canPinHere();
+  modal(
+    "Pinned for keeps.",
+    `<div id="pins-list" class="pins-list">${
+      pins.length
+        ? pins
+            .map(
+              (p) =>
+                `<div class="pin-item"><button class="search-result" data-action="jump-message" data-id="${esc(p.messageId)}" data-channel="${esc(p.channel)}"><span class="search-result-top"><strong>${esc(p.senderName)}</strong><small>#${esc(p.channel)} · ${new Date(p.pinnedAt).toLocaleDateString()}</small></span><p>${esc(p.text)}</p></button>${mayPin ? `<button class="icon-button" data-action="unpin" data-id="${esc(p.messageId)}" data-channel="${esc(p.channel)}" aria-label="Unpin" title="Unpin"><i data-lucide="pin-off"></i></button>` : ""}</div>`,
+            )
+            .join("")
+        : `<div class="search-empty"><i data-lucide="pin"></i><strong>Nothing pinned yet.</strong><p>${mayPin ? "Hover a message and tap the pin to keep it here." : "Space owners and moderators can pin the moments worth keeping."}</p></div>`
+    }</div>`,
+  );
+}
+// ---------- Moderation ----------
+function moderatorRemove(id) {
+  if (!canModerate()) return;
+  modal(
+    "Remove as moderator?",
+    `<p>The message will be replaced with “removed by a moderator” for everyone. This can’t be undone.</p><button class="danger-button full-width" data-action="confirm-mod-remove" data-id="${esc(id)}">Remove message</button>`,
+  );
+}
+async function confirmModeratorRemove(id) {
+  try {
+    await write(
+      messagePath(id),
+      {
+        text: "",
+        deleted: true,
+        attachments: [],
+        editedAt: Date.now(),
+        removedBy: state.user.uid,
+      },
+      { merge: true },
+    );
+    $("#modal").close();
+    toast("Message removed.");
+  } catch (e) {
+    showError(e);
+  }
+}
+// ---------- Small helpers ----------
+async function copyMessage(id) {
+  const m = state.messages.find((x) => x.id === id);
+  if (!m?.text) return;
+  try {
+    await navigator.clipboard.writeText(m.text);
+    toast("Copied.");
+  } catch {
+    toast("Copying isn’t available in this browser.");
+  }
+}
+function playYouTube(button) {
+  const id = button.dataset.id;
+  if (!/^[\w-]{11}$/.test(id)) return;
+  const frame = document.createElement("iframe");
+  frame.className = "youtube-frame";
+  frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+  frame.title = "YouTube video";
+  frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  frame.referrerPolicy = "strict-origin-when-cross-origin";
+  button.replaceWith(frame);
+}
+function showShortcuts() {
+  const row = (keys, label) =>
+    `<div class="shortcut-row"><span>${label}</span><span>${keys.map((k) => `<kbd>${k}</kbd>`).join("")}</span></div>`;
+  modal(
+    "Faster, with your keyboard.",
+    `<div class="shortcut-list">${[
+      [["Ctrl", "K"], "Search messages"],
+      [["Alt", "↑"], "Previous channel"],
+      [["Alt", "↓"], "Next channel"],
+      [["↑"], "Edit your last message (empty composer)"],
+      [["Enter"], "Send"],
+      [["Shift", "Enter"], "New line"],
+      [["@"], "Mention someone"],
+      [["/"], "Commands: /poll /flip /roll /me /shrug /spoiler…"],
+      [["Esc"], "Close panels"],
+      [["?"], "This list"],
+    ]
+      .map(([k, l]) => row(k, l))
+      .join(
+        "",
+      )}</div><h3>Formatting</h3><p><code>**bold**</code> <code>_italic_</code> <code>~~strike~~</code> <code>\`code\`</code> <code>\`\`\`block\`\`\`</code> <code>||spoiler||</code> <code>&gt; quote</code></p><p class="modal-hint">Double-click any message to send a heart.</p>`,
+  );
+}
+// ---------- @mention and /command suggestions ----------
+let suggest = { items: [], index: 0, start: 0, kind: "" };
+function closeSuggest() {
+  suggest = { items: [], index: 0, start: 0, kind: "" };
+  $("#suggest")?.classList.add("hidden");
+}
+function updateSuggest() {
+  const input = $("#message-input");
+  const before = input.value.slice(0, input.selectionStart);
+  const command = before.match(/^\/([a-z]*)$/i);
+  const mention = before.match(/(?:^|\s)@([\p{L}\p{N}_.-]{0,24})$/u);
+  if (command) {
+    const q = command[1].toLowerCase();
+    suggest.items = SLASH_COMMANDS.filter(([name]) => name.startsWith(q)).map(
+      ([name, hint, usage]) => ({
+        value: `/${name} `,
+        title: `/${name}`,
+        hint,
+        usage,
+      }),
+    );
+    suggest.start = 0;
+    suggest.kind = "command";
+  } else if (mention && state.user) {
+    const q = mention[1].toLowerCase();
+    const people = state.members
+      .filter(
+        (m) => m.id !== state.user.uid && m.name?.toLowerCase().includes(q),
+      )
+      .slice(0, 6)
+      .map((m) => ({ value: `@${m.name} `, title: m.name, person: m }));
+    const groups = ["everyone", "here"]
+      .filter((g) => g.startsWith(q))
+      .map((g) => ({
+        value: `@${g} `,
+        title: `@${g}`,
+        hint: g === "here" ? "People around now" : "Everyone in this channel",
+      }));
+    suggest.items = [...people, ...groups];
+    suggest.start = before.length - mention[1].length - 1;
+    suggest.kind = "mention";
+  } else return closeSuggest();
+  if (!suggest.items.length) return closeSuggest();
+  suggest.index = Math.min(suggest.index, suggest.items.length - 1);
+  renderSuggest();
+}
+function renderSuggest() {
+  const box = $("#suggest");
+  box.innerHTML = `<span class="suggest-title">${suggest.kind === "command" ? "Commands" : "Mention"}</span>${suggest.items
+    .map(
+      (item, i) =>
+        `<button type="button" role="option" class="suggest-item${i === suggest.index ? " active" : ""}" aria-selected="${i === suggest.index}" data-action="suggest-pick" data-index="${i}">${item.person ? avatar(item.person) : `<span class="suggest-icon">${suggest.kind === "command" ? "/" : "@"}</span>`}<span><strong>${esc(item.title)}</strong>${item.person ? badgeIconsHTML(item.person.id, { max: 2 }) : ""}${item.hint ? `<small>${esc(item.hint)}</small>` : ""}</span>${item.usage ? `<code>${esc(item.usage)}</code>` : ""}</button>`,
+    )
+    .join("")}`;
+  box.classList.remove("hidden");
+}
+function pickSuggestion(index = suggest.index) {
+  const item = suggest.items[index];
+  if (!item) return;
+  const input = $("#message-input");
+  const caret = input.selectionStart;
+  input.value =
+    input.value.slice(0, suggest.start) + item.value + input.value.slice(caret);
+  const pos = suggest.start + item.value.length;
+  input.setSelectionRange(pos, pos);
+  input.focus();
+  closeSuggest();
+  input.dispatchEvent(new Event("input"));
 }
 function editMessage(id) {
   if (!ensureUser()) return;
@@ -1633,13 +2292,31 @@ const settings = () => openProfileStudio("preferences");
 function formatting() {
   modal(
     "A little more expression.",
-    `<p>Select some text in your message, then choose a style. Or insert a new phrase at the cursor.</p><div class="format-options"><button class="secondary-button" data-action="format-text" data-id="bold"><strong>Bold</strong><code>**text**</code></button><button class="secondary-button" data-action="format-text" data-id="code"><span>Inline code</span><code>\`code\`</code></button><button class="secondary-button" data-action="format-text" data-id="strike"><s>Strikethrough</s><code>~~text~~</code></button></div><p class="modal-hint">Links become clickable automatically. Shift + Enter adds a new line when Enter-to-send is enabled.</p>`,
+    `<p>Select some text in your message, then choose a style. Or insert a new phrase at the cursor.</p><div class="format-options"><button class="secondary-button" data-action="format-text" data-id="bold"><strong>Bold</strong><code>**text**</code></button><button class="secondary-button" data-action="format-text" data-id="code"><span>Inline code</span><code>\`code\`</code></button><button class="secondary-button" data-action="format-text" data-id="strike"><s>Strikethrough</s><code>~~text~~</code></button><button class="secondary-button" data-action="format-text" data-id="italic"><em>Italic</em><code>_text_</code></button><button class="secondary-button" data-action="format-text" data-id="spoiler"><span class="spoiler">Spoiler</span><code>||text||</code></button><button class="secondary-button" data-action="format-text" data-id="block"><span>Code block</span><code>\`\`\`</code></button><button class="secondary-button" data-action="format-text" data-id="quote"><span>Quote</span><code>&gt; text</code></button></div><p class="modal-hint">Links become clickable automatically. Shift + Enter adds a new line when Enter-to-send is enabled.</p>`,
   );
 }
 function formatText(kind) {
   const input = $("#message-input"),
-    marks = { bold: "**", code: "`", strike: "~~" },
+    marks = {
+      bold: "**",
+      code: "`",
+      strike: "~~",
+      italic: "_",
+      spoiler: "||",
+      block: "```",
+    },
     mark = marks[kind];
+  if (kind === "quote") {
+    const start = input.selectionStart;
+    const lineStart = input.value.lastIndexOf("\n", start - 1) + 1;
+    input.value =
+      input.value.slice(0, lineStart) + "> " + input.value.slice(lineStart);
+    input.setSelectionRange(start + 2, start + 2);
+    $("#modal").close();
+    input.focus();
+    input.dispatchEvent(new Event("input"));
+    return;
+  }
   if (!mark) return;
   const start = input.selectionStart,
     end = input.selectionEnd,
@@ -1829,7 +2506,7 @@ async function action(name, button) {
         top: $("#message-scroll").scrollHeight,
         behavior: getPreferences().motion ? "smooth" : "auto",
       });
-      $("#jump-latest").classList.add("hidden");
+      hideJump();
       return;
     case "media":
       return showMedia();
@@ -1871,6 +2548,30 @@ async function action(name, button) {
       return;
     case "react":
       return react(id, button.dataset.kind);
+    case "vote":
+      return vote(id, Number(button.dataset.option));
+    case "new-poll":
+      return pollComposer();
+    case "add-poll-option":
+      return addPollOption();
+    case "pins":
+      return showPins();
+    case "pin":
+      return pinMessage(id);
+    case "unpin":
+      return unpinMessage(id, button.dataset.channel);
+    case "mod-remove":
+      return moderatorRemove(id);
+    case "confirm-mod-remove":
+      return confirmModeratorRemove(id);
+    case "copy-message":
+      return copyMessage(id);
+    case "youtube":
+      return playYouTube(button);
+    case "shortcuts":
+      return showShortcuts();
+    case "suggest-pick":
+      return pickSuggestion(Number(button.dataset.index));
     case "voice-note":
       return toggleVoiceRecording();
     case "emoji":
@@ -1892,7 +2593,7 @@ async function action(name, button) {
       await openRoom(button.dataset.room, button.dataset.channel);
       return jumpMessage(id);
     case "jump-message":
-      return jumpMessage(id);
+      return jumpMessage(id, button.dataset.channel);
     case "edit-message":
       return editMessage(id);
     case "delete-message":
@@ -1990,6 +2691,23 @@ document.addEventListener("submit", async (event) => {
     if (form.id === "join-space-form") return joinSpace(event);
     if (form.id === "new-dm-form")
       return createDM($("#friend-id").value.trim());
+    if (form.id === "poll-form") {
+      const question = $("#poll-question").value.trim();
+      const options = [
+        ...new Set(
+          [...form.querySelectorAll(".poll-option-input")]
+            .map((i) => i.value.trim())
+            .filter(Boolean),
+        ),
+      ];
+      if (!question) throw new Error("Add a question for your poll.");
+      if (options.length < 2)
+        throw new Error("Add at least two different options.");
+      return sendPoll({
+        question: question.slice(0, 200),
+        options: options.slice(0, 6).map((o) => o.slice(0, 80)),
+      });
+    }
     if (form.id === "edit-message-form") {
       if (!ensureUser()) return;
       const text = $("#edit-text").value.trim();
@@ -2027,6 +2745,25 @@ document.addEventListener("submit", async (event) => {
   }
 });
 $("#composer").addEventListener("keydown", (event) => {
+  if (suggest.items.length && !$("#suggest").classList.contains("hidden")) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      suggest.index =
+        (suggest.index +
+          (event.key === "ArrowDown" ? 1 : -1) +
+          suggest.items.length) %
+        suggest.items.length;
+      return renderSuggest();
+    }
+    if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
+      event.preventDefault();
+      return pickSuggestion();
+    }
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      return closeSuggest();
+    }
+  }
   // Up arrow in an empty composer edits your most recent message.
   if (
     event.key === "ArrowUp" &&
@@ -2036,7 +2773,7 @@ $("#composer").addEventListener("keydown", (event) => {
     !event.target.value
   ) {
     const mine = state.messages.findLast(
-      (m) => m.senderId === state.user?.uid && !m.deleted,
+      (m) => m.senderId === state.user?.uid && !m.deleted && !m.poll,
     );
     if (mine) {
       event.preventDefault();
@@ -2055,6 +2792,11 @@ $("#composer").addEventListener("keydown", (event) => {
 });
 $("#message-input").addEventListener("input", (event) => {
   const input = event.target;
+  updateSuggest();
+  const count = input.value.length;
+  $("#composer").classList.toggle("near-limit", count > 3500);
+  $("#composer").dataset.count =
+    count > 3500 ? `${count.toLocaleString()} / 4,000` : "";
   input.style.height = "auto";
   input.style.height = Math.min(input.scrollHeight, 160) + "px";
   clearTimeout(draftTimer);
@@ -2071,6 +2813,14 @@ document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
     event.preventDefault();
     search();
+  }
+  if (
+    event.key === "?" &&
+    !event.target.closest?.("input, textarea, select, [contenteditable]") &&
+    !$("#modal").open
+  ) {
+    event.preventDefault();
+    showShortcuts();
   }
   // Alt + ↑/↓ moves between channels.
   if (
@@ -2112,6 +2862,35 @@ $("#modal").addEventListener("click", (event) => {
       event.clientY > r.bottom
     )
       $("#modal").close();
+  }
+});
+$("#message-input").addEventListener("blur", () =>
+  setTimeout(closeSuggest, 150),
+);
+$("#message-input").addEventListener("click", updateSuggest);
+// Spoilers reveal on click/Enter; on touch screens a tap shows a message's actions.
+$("#messages").addEventListener("click", (event) => {
+  const spoiler = event.target.closest(".spoiler");
+  if (spoiler) {
+    spoiler.classList.add("revealed");
+    return;
+  }
+  if (!matchMedia("(hover: none)").matches) return;
+  if (event.target.closest("button, a, audio, video, iframe, .message-actions"))
+    return;
+  const message = event.target.closest(".message");
+  document
+    .querySelectorAll(".message.show-actions")
+    .forEach((m) => m !== message && m.classList.remove("show-actions"));
+  message?.classList.toggle("show-actions");
+});
+$("#messages").addEventListener("keydown", (event) => {
+  if (
+    (event.key === "Enter" || event.key === " ") &&
+    event.target.classList.contains("spoiler")
+  ) {
+    event.preventDefault();
+    event.target.classList.add("revealed");
   }
 });
 // Double-click (or double-tap) a message to send a heart.
@@ -2371,6 +3150,7 @@ initProfiles({
 onPreferences((p) => {
   state.compact = p.compact;
   state.muted = !p.notices;
+  if (document.querySelector("#messages")) renderMessages();
 });
 loadPreferences();
 onAuthStateChanged(auth, async (user) => {
@@ -2471,7 +3251,7 @@ $("#message-scroll").addEventListener(
   () => {
     const pane = $("#message-scroll");
     if (pane.scrollHeight - pane.scrollTop - pane.clientHeight < 100)
-      $("#jump-latest").classList.add("hidden");
+      hideJump();
   },
   { passive: true },
 );
@@ -2489,26 +3269,13 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
         .catch(() => {});
   } catch {}
 }
-// Explicitly identified, in-app notices only. This is not background push.
-let previousMessageIds = new Set();
-const noticesObserver = new MutationObserver(() => {
-  const ids = new Set(state.messages.map((m) => m.id));
-  const fresh = state.messages.filter(
-    (m) => !previousMessageIds.has(m.id) && m.senderId !== state.user?.uid,
-  );
-  if (
-    previousMessageIds.size &&
-    fresh.length &&
-    state.muted === false &&
-    document.visibilityState === "hidden"
-  )
-    document.title = `(${fresh.length}) New message · Ardy`;
-  previousMessageIds = ids;
-});
-noticesObserver.observe($("#messages"), { childList: true });
+// Tab title count resets when you come back.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible")
+  if (document.visibilityState === "visible") {
+    state.unseen = 0;
     document.title = "Ardy · Your people, a little closer";
+    markRead();
+  }
 });
 let badgeFrame = 0;
 onBadges(() => {

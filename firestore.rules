@@ -12,6 +12,16 @@ service cloud.firestore {
       );
     }
     function owner(rid) { return signed() && room(rid).ownerId == request.auth.uid; }
+    // Console-assigned staff badges (ardyRoles) unlock pinning and moderation.
+    function staffBadge() {
+      return signed() &&
+        exists(/databases/$(database)/documents/ardyRoles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/ardyRoles/$(request.auth.uid)).data.get('badges', []).hasAny(['owner','moderator','developer']);
+    }
+    function canPin(rid) {
+      return owner(rid) || staffBadge() ||
+        (room(rid).type == 'dm' && request.auth.uid in room(rid).memberIds);
+    }
     function shortString(value, max) { return value is string && value.size() <= max; }
     function validPhoto(value) { return shortString(value, 2048) && (value == '' || value.matches('https://.*') || value.matches('http://127.0.0.1:9199/.*')); }
     function inviteValid(rid, code) {
@@ -139,7 +149,8 @@ service cloud.firestore {
         allow read: if member(rid);
         allow create: if member(rid) &&
           channelId in ['general','introductions','showcase','off-topic'] &&
-          request.resource.data.keys().hasOnly(['senderId','senderName','senderPhoto','text','sentAt','attachments','reply','deleted']) &&
+          request.resource.data.keys().hasOnly(['senderId','senderName','senderPhoto','text','sentAt','attachments','reply','deleted','poll']) &&
+          (!('poll' in request.resource.data) || validPoll(request.resource.data.poll)) &&
           request.resource.data.senderId == request.auth.uid &&
           request.resource.data.deleted == false &&
           shortString(request.resource.data.senderName,48) &&
@@ -147,7 +158,7 @@ service cloud.firestore {
           shortString(request.resource.data.text,4000) &&
           request.resource.data.attachments is list &&
           request.resource.data.attachments.size() <= 4 &&
-          (request.resource.data.text.size() > 0 || request.resource.data.attachments.size() > 0) &&
+          (request.resource.data.text.size() > 0 || request.resource.data.attachments.size() > 0 || 'poll' in request.resource.data) &&
           validAttachments(request.resource.data.attachments) &&
           request.resource.data.sentAt is int &&
           request.resource.data.sentAt >= request.time.toMillis() - 300000 &&
@@ -158,6 +169,16 @@ service cloud.firestore {
               shortString(request.resource.data.reply.id,128) &&
               shortString(request.resource.data.reply.name,48) &&
               shortString(request.resource.data.reply.text,4000)));
+        function validPoll(p) {
+          return p is map && p.keys().hasOnly(['question','options']) &&
+            shortString(p.question,200) && p.question.size() > 0 &&
+            p.options is list && p.options.size() >= 2 && p.options.size() <= 6 &&
+            shortString(p.options[0],80) && shortString(p.options[1],80) &&
+            (p.options.size() < 3 || shortString(p.options[2],80)) &&
+            (p.options.size() < 4 || shortString(p.options[3],80)) &&
+            (p.options.size() < 5 || shortString(p.options[4],80)) &&
+            (p.options.size() < 6 || shortString(p.options[5],80));
+        }
         function validAttachment(a) {
           return a is map && a.keys().hasOnly(['path','url','name','type','size']) &&
             shortString(a.path,512) && a.path.matches('ardy/' + rid + '/' + request.auth.uid + '/.*') &&
@@ -183,8 +204,25 @@ service cloud.firestore {
           ((request.resource.data.deleted == true && request.resource.data.text == '' && request.resource.data.attachments == []) ||
             (request.resource.data.deleted == false &&
               request.resource.data.attachments == resource.data.attachments &&
-              (request.resource.data.text.size() > 0 || request.resource.data.attachments.size() > 0)));
+              (request.resource.data.text.size() > 0 || request.resource.data.attachments.size() > 0 || 'poll' in resource.data)));
+        // Moderators (console-assigned badge) and space owners may remove any message.
+        allow update: if member(rid) && (owner(rid) || staffBadge()) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','editedAt','deleted','attachments','removedBy']) &&
+          request.resource.data.deleted == true && request.resource.data.text == '' &&
+          request.resource.data.attachments == [] &&
+          request.resource.data.removedBy == request.auth.uid &&
+          request.resource.data.editedAt is int &&
+          request.resource.data.editedAt <= request.time.toMillis() + 300000;
         allow delete: if false;
+        match /votes/{userId} {
+          allow read: if member(rid);
+          allow create, update: if member(rid) && userId == request.auth.uid &&
+            request.resource.data.keys().hasOnly(['option']) &&
+            request.resource.data.option is int &&
+            request.resource.data.option >= 0 &&
+            request.resource.data.option < get(/databases/$(database)/documents/ardyRooms/$(rid)/channels/$(channelId)/messages/$(messageId)).data.poll.options.size();
+          allow delete: if member(rid) && userId == request.auth.uid;
+        }
         match /reactions/{userId} {
           allow read: if member(rid);
           allow create, update: if member(rid) && userId == request.auth.uid &&
@@ -193,6 +231,21 @@ service cloud.firestore {
             exists(/databases/$(database)/documents/ardyRooms/$(rid)/channels/$(channelId)/messages/$(messageId));
           allow delete: if member(rid) && userId == request.auth.uid;
         }
+      }
+      match /pins/{pinId} {
+        allow read: if member(rid);
+        allow create: if member(rid) && canPin(rid) &&
+          request.resource.data.keys().hasOnly(['messageId','channel','text','senderName','senderId','pinnedBy','pinnedAt']) &&
+          request.resource.data.channel in ['general','introductions','showcase','off-topic'] &&
+          pinId == request.resource.data.channel + '_' + request.resource.data.messageId &&
+          exists(/databases/$(database)/documents/ardyRooms/$(rid)/channels/$(request.resource.data.channel)/messages/$(request.resource.data.messageId)) &&
+          shortString(request.resource.data.text,300) &&
+          shortString(request.resource.data.senderName,48) &&
+          shortString(request.resource.data.senderId,128) &&
+          request.resource.data.pinnedBy == request.auth.uid &&
+          request.resource.data.pinnedAt is int;
+        allow update: if false;
+        allow delete: if member(rid) && canPin(rid);
       }
       match /reports/{reportId} {
         allow read: if owner(rid);

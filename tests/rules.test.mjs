@@ -478,3 +478,124 @@ test("role badges are readable by members but only assignable from the console",
   const guest = env.unauthenticatedContext().firestore();
   await assertFails(getDocs(collection(guest, "ardyRoles")));
 });
+
+const pollMsg = (uid, options = ["Pizza", "Tacos"], extra = {}) => ({
+  ...message(uid, ""),
+  poll: { question: "Dinner?", options, ...extra },
+});
+test("polls are validated and votes are one-per-person within range", async () => {
+  const bob = env.authenticatedContext("bob").firestore();
+  const base = "ardyRooms/lounge/channels/general/messages";
+  await assertSucceeds(setDoc(doc(bob, `${base}/poll-1`), pollMsg("bob")));
+  await assertFails(
+    setDoc(doc(bob, `${base}/poll-2`), pollMsg("bob", ["Only one"])),
+  );
+  await assertFails(
+    setDoc(
+      doc(bob, `${base}/poll-3`),
+      pollMsg("bob", ["1", "2", "3", "4", "5", "6", "7"]),
+    ),
+  );
+  await assertFails(
+    setDoc(
+      doc(bob, `${base}/poll-4`),
+      pollMsg("bob", ["a", "b"], { secret: true }),
+    ),
+  );
+  await assertFails(
+    setDoc(doc(bob, `${base}/poll-5`), pollMsg("bob", ["a", "x".repeat(81)])),
+  );
+  const carol = env.authenticatedContext("carol").firestore();
+  await assertSucceeds(
+    setDoc(doc(carol, `${base}/poll-1/votes/carol`), { option: 1 }),
+  );
+  await assertSucceeds(
+    setDoc(doc(carol, `${base}/poll-1/votes/carol`), { option: 0 }),
+  );
+  await assertFails(
+    setDoc(doc(carol, `${base}/poll-1/votes/carol`), { option: 2 }),
+  );
+  await assertFails(
+    setDoc(doc(carol, `${base}/poll-1/votes/carol`), { option: "0" }),
+  );
+  await assertFails(
+    setDoc(doc(carol, `${base}/poll-1/votes/bob`), { option: 0 }),
+  );
+  await assertFails(
+    setDoc(doc(carol, `${base}/welcome/votes/carol`), { option: 0 }),
+  );
+  await assertSucceeds(getDocs(collection(carol, `${base}/poll-1/votes`)));
+  await assertSucceeds(deleteDoc(doc(carol, `${base}/poll-1/votes/carol`)));
+});
+test("pins: owners, staff badges and DM participants only", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "ardyRoles/dave"), {
+      badges: ["moderator"],
+    });
+    await setDoc(doc(ctx.firestore(), "ardyRoles/erin"), {
+      badges: ["supporter"],
+    });
+  });
+  const pin = (by, id = "welcome") => ({
+    messageId: id,
+    channel: "general",
+    text: "Hello",
+    senderName: "alice",
+    senderId: "alice",
+    pinnedBy: by,
+    pinnedAt: Date.now(),
+  });
+  const path = "ardyRooms/lounge/pins/general_welcome";
+  const bob = env.authenticatedContext("bob").firestore();
+  const erin = env.authenticatedContext("erin").firestore();
+  const dave = env.authenticatedContext("dave").firestore();
+  const alice = env.authenticatedContext("alice").firestore();
+  await assertFails(setDoc(doc(bob, path), pin("bob")));
+  await assertFails(setDoc(doc(erin, path), pin("erin")));
+  await assertFails(setDoc(doc(dave, path), pin("alice")));
+  await assertFails(
+    setDoc(doc(dave, "ardyRooms/lounge/pins/general_other"), pin("dave")),
+  );
+  await assertFails(
+    setDoc(
+      doc(dave, "ardyRooms/lounge/pins/general_missing"),
+      pin("dave", "missing"),
+    ),
+  );
+  await assertSucceeds(setDoc(doc(dave, path), pin("dave")));
+  await assertSucceeds(getDocs(collection(bob, "ardyRooms/lounge/pins")));
+  await assertFails(deleteDoc(doc(bob, path)));
+  await assertSucceeds(deleteDoc(doc(alice, path)));
+  await assertSucceeds(setDoc(doc(alice, path), pin("alice")));
+});
+test("moderators can remove others' messages only as a tombstone", async () => {
+  const base = "ardyRooms/lounge/channels/general/messages";
+  const bob = env.authenticatedContext("bob").firestore();
+  await assertSucceeds(
+    setDoc(doc(bob, `${base}/to-remove`), message("bob", "rude")),
+  );
+  const dave = env.authenticatedContext("dave").firestore();
+  const erin = env.authenticatedContext("erin").firestore();
+  const tomb = (by) => ({
+    text: "",
+    deleted: true,
+    attachments: [],
+    editedAt: Date.now(),
+    removedBy: by,
+  });
+  await assertFails(updateDoc(doc(erin, `${base}/to-remove`), tomb("erin")));
+  await assertFails(
+    updateDoc(doc(dave, `${base}/to-remove`), {
+      ...tomb("dave"),
+      text: "edited by mod",
+    }),
+  );
+  await assertFails(updateDoc(doc(dave, `${base}/to-remove`), tomb("bob")));
+  await assertFails(
+    updateDoc(doc(dave, `${base}/to-remove`), {
+      ...tomb("dave"),
+      senderName: "x",
+    }),
+  );
+  await assertSucceeds(updateDoc(doc(dave, `${base}/to-remove`), tomb("dave")));
+});

@@ -302,6 +302,15 @@
               >
                 <i data-lucide="video"></i>
               </button>
+              <button
+                class="icon-button pins-button hidden"
+                id="pins-button"
+                data-action="pins"
+                title="Pinned messages"
+                aria-label="Pinned messages"
+              >
+                <i data-lucide="pin"></i><span class="pin-count"></span>
+              </button>
               <div class="tool-divider"></div>
               <button
                 class="avatar-stack hidden"
@@ -340,7 +349,11 @@
             <div id="welcome" class="welcome">
               <div class="lounge-intro">
                 <span class="coin-3d" aria-hidden="true"
-                  ><img src="./badges/coin.webp" alt="" width="128" height="128"
+                  ><img
+                    src="./badges/coin.webp"
+                    alt=""
+                    width="128"
+                    height="128"
                 /></span>
                 <span class="lounge-caption"
                   ><i data-lucide="messages-square"></i> A space for real
@@ -442,6 +455,12 @@
               id="attachment-preview"
               class="attachment-preview hidden"
             ></div>
+            <div
+              id="suggest"
+              class="suggest hidden"
+              role="listbox"
+              aria-label="Suggestions"
+            ></div>
             <form id="composer" class="composer">
               <label class="sr-only" for="message-input">Write a message</label>
               <textarea
@@ -480,6 +499,15 @@
                     aria-haspopup="true"
                   >
                     <i data-lucide="smile"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-button"
+                    data-action="new-poll"
+                    title="Start a poll"
+                    aria-label="Start a poll"
+                  >
+                    <i data-lucide="vote"></i>
                   </button>
                   <button
                     type="button"

@@ -151,3 +151,7 @@ export function stopBadges() {
   unsubs.forEach((fn) => fn());
   unsubs = [];
 }
+export const isStaff = (uid) =>
+  (roles.get(uid) || []).some((b) =>
+    ["owner", "moderator", "developer"].includes(b),
+  );
