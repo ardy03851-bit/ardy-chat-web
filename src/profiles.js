@@ -1,6 +1,7 @@
 import { doc, getDoc, getDocFromServer } from "firebase/firestore";
 import { auth, db, write, cacheGet, cacheSet } from "./firebase.js";
 import { uploadMedia } from "./media.js";
+import { badgeIconsHTML, badgeChipsHTML, isOwner } from "./badges.js";
 import {
   esc,
   safeURL,
@@ -28,6 +29,8 @@ export function profileCardHTML(
   { preview = false, compact = false, footer = "" } = {},
 ) {
   const p = normalizeProfile(raw);
+  const who =
+    raw?.uid || raw?.id || (preview ? auth.currentUser?.uid : "") || "";
   let localTime = "";
   if (p.timeZone)
     try {
@@ -41,11 +44,12 @@ export function profileCardHTML(
     p.effect === "embers"
       ? `<span class="profile-embers" aria-hidden="true">${"<i></i>".repeat(9)}</span>`
       : "";
-  return `<article class="profile-card ${compact ? "profile-card-small" : ""} frame-${p.frame} effect-${p.effect} card-${p.cardStyle}" style="--profile-accent:${p.accent}" data-banner="${p.banner}">
+  return `<article class="profile-card ${compact ? "profile-card-small" : ""}${isOwner(who) ? " is-owner-card" : ""} frame-${p.frame} effect-${p.effect} card-${p.cardStyle}" style="--profile-accent:${p.accent}" data-banner="${p.banner}">
     <div class="profile-banner">${p.bannerURL ? `<img src="${esc(p.bannerURL)}" alt="Profile banner" loading="lazy">` : '<span class="banner-light" aria-hidden="true"></span>'}${embers}${preview ? '<span class="draft-badge">Profile preview</span>' : ""}</div>
     ${p.badge ? `<span class="profile-badge">${esc(p.badge)}</span>` : ""}
     <div class="profile-card-content"><div class="profile-avatar-row"><span class="profile-avatar shape-${p.avatarShape}">${p.photoURL ? `<img src="${esc(p.photoURL)}" alt="" referrerpolicy="no-referrer">` : esc(initials(p.name))}</span><span class="profile-status-label"><span class="availability-dot ${p.availability}"></span>${esc(AVAILABILITY[p.availability])}</span></div>
-    <div class="profile-identity"><h3 class="name-${p.nameStyle}">${esc(p.name)}</h3>${p.pronouns ? `<span class="profile-pronouns">${esc(p.pronouns)}</span>` : ""}</div>
+    <div class="profile-identity"><h3 class="name-${p.nameStyle}"><span>${esc(p.name)}</span>${badgeIconsHTML(who)}</h3>${p.pronouns ? `<span class="profile-pronouns">${esc(p.pronouns)}</span>` : ""}</div>
+    ${compact ? "" : badgeChipsHTML(who)}
     ${p.status ? `<p class="profile-status"><i data-lucide="message-circle"></i>${esc(p.status)}</p>` : ""}
     ${p.nowPlaying ? `<p class="profile-now-playing"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span><small>Now playing</small>${esc(p.nowPlaying)}</span></p>` : ""}
     <p class="profile-bio ${p.bio ? "" : "empty-bio"}">${esc(p.bio || (preview ? "A few words can be the start of a good conversation." : "Some things are better discovered in conversation."))}</p>
@@ -267,7 +271,7 @@ function checklistHTML() {
   const items = profileChecklist(draft.values);
   const done = items.filter(([, ok]) => ok).length;
   const pct = Math.round((done / items.length) * 100);
-  return `<section class="profile-checklist" aria-label="Profile strength"><div class="checklist-head"><span>Profile strength</span><strong>${pct}%</strong></div><div class="checklist-rule" style="--progress:${pct}%"><span></span></div><ul>${items.map(([label, ok]) => `<li class="${ok ? "done" : ""}"><i data-lucide="${ok ? "check" : "x"}"></i>${label}</li>`).join("")}</ul></section>`;
+  return `<section class="profile-checklist" aria-label="Profile strength"><div class="checklist-head"><span><img class="coin-mini" src="${import.meta.env.BASE_URL}badges/coin.webp" alt="" width="22" height="22">Profile strength</span><strong>${pct}%</strong></div><div class="checklist-rule" style="--progress:${pct}%"><span></span></div><ul>${items.map(([label, ok]) => `<li class="${ok ? "done" : ""}"><i data-lucide="${ok ? "check" : "x"}"></i>${label}</li>`).join("")}</ul></section>`;
 }
 function updatePreview() {
   const target = $("#profile-live-preview");

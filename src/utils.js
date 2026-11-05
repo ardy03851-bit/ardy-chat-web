@@ -236,4 +236,5 @@ export const REACTIONS = {
   wow: "\ud83d\ude2e",
   sad: "\ud83e\udd7a",
   clap: "\ud83d\udc4f",
+  coin: "\ud83e\ude99",
 };

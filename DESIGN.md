@@ -41,3 +41,10 @@ The central question is still “where can I have a conversation?” rather than
 - Outlined segmented controls and dark knob switches; thin check/cross lists with a glowing-dot rule.
 - Display type is Gambetta (wide editorial serif); emphasis uses a slowly sweeping copper metallic italic.
 - All motion is disabled by the existing reduced-motion preference.
+
+## Badges and coins
+
+- Badge art lives in `public/badges/*.webp` (128px, transparent, generated to match the copper 3D coin style). Icons render at 18-22px beside names; profile cards show labelled chips tinted with each badge's `color`.
+- The owner seal gets a glint masked to its own silhouette, a breathing glow, a copper chip and a metallic name sweep on messages. Other badges stay static so the owner always stands out.
+- The 3D coin floats in the Lounge hero, marks Profile strength, and is the "tip a coin" reaction (with a coin-burst animation). All motion respects `prefers-reduced-motion`.
+- Rendering rule: lists use `setHTML` (skip identical markup) or `patchList` (keyed reconcile). Entrance animations run only before `html.booted`.

@@ -10,6 +10,10 @@ The interface is published independently of Firebase activation. Check the produ
 
 ## What's new
 
+- **Role badges** (owner, developer, moderator, supporter, early member, or your own) assigned from the Firebase console; see "Role badges" below.
+- **Copper coin tips:** a 3D coin reaction with a coin-burst animation.
+- **Smoother app:** switching channels, reacting or receiving messages only updates what changed, so menus, playing voice notes and loaded images no longer reset.
+- **Shortcuts:** Alt + ↑/↓ switches channels, ↑ in an empty composer edits your last message, double-click a message to heart it.
 - **More profile customisation:** 10 banners (new: Dusk, Aurora, Noir, Sunset), Copper metal and Live pulse avatar frames, Copper italic and Metallic name styles, Spotlight / Shimmer / Embers / Film grain effects, Glass / Solid / Outline card finishes, a profile badge pill, Now playing, optional local time, and a Profile strength checklist.
 - **Emoji reactions:** ❤️ 🔥 😂 😮 🥺 👏 (one per person, tap again to remove).
 - **Voice messages:** tap the mic in the composer to record (up to 3 minutes).
@@ -18,6 +22,26 @@ The interface is published independently of Firebase activation. Check the produ
 - New look: animated ember glow, rim light, film grain, copper pill buttons and segmented controls (see DESIGN.md).
 
 These need the updated `firestore.rules` published.
+
+## Role badges
+
+Give anyone a badge from the Firebase console. Nobody can grant badges from the app itself; the security rules only allow reads.
+
+Built-in badges: `owner` (shiny animated seal with a metallic name in chat), `developer`, `moderator`, `supporter`, `early`.
+
+Assign a badge:
+
+1. Firebase console, Firestore Database, open `ardyUsers` and copy the document ID of the person (their Ardy ID; it is also shown under Profile studio, "Your Ardy ID").
+2. Open (or start) the collection `ardyRoles`, add a document whose ID is that Ardy ID.
+3. Add a field `badges`, type array, with string values such as `owner` and `developer`. Badges appear live, no reload needed.
+
+Create a new badge:
+
+1. Add the artwork as a square transparent PNG/WebP (about 128px) in `public/badges/`, for example `public/badges/artist.webp`, and push. (Any public `https://` image URL also works.)
+2. In Firestore, add a document to `ardyBadges` with ID `artist` and fields: `label` (string, "Artist"), `image` (string, `badges/artist.webp` or an https URL), `color` (string, hex like `#7bd389`), optional `description` (string) and `order` (number; lower shows first; built-ins use 0-40).
+3. Add `artist` to someone's `badges` array in `ardyRoles`.
+
+A doc in `ardyBadges` with the ID of a built-in badge (for example `developer`) overrides its label, colour or image.
 
 ## New in version 1.1
 

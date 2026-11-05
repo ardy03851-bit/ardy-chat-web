@@ -347,6 +347,7 @@ test("reactions are scoped to the reacting user", async () => {
     "ardyRooms/lounge/channels/general/messages/welcome/reactions/bob",
   );
   await assertSucceeds(setDoc(mine, { kind: "fire" }));
+  await assertSucceeds(setDoc(mine, { kind: "coin" }));
   await assertFails(setDoc(mine, { kind: "poop" }));
   await assertFails(
     setDoc(
@@ -373,13 +374,19 @@ test("free-plan media: owners create chunked files; safe types and sizes only", 
   const bob = env.authenticatedContext("bob").firestore(),
     alice = env.authenticatedContext("alice").firestore(),
     guest = env.unauthenticatedContext().firestore();
-  await assertSucceeds(setDoc(doc(bob, `ardyMedia/${MEDIA}`), mediaMeta("bob")));
-  await assertSucceeds(setDoc(doc(bob, `ardyMedia/${MEDIA}/chunks/0`), chunk()));
+  await assertSucceeds(
+    setDoc(doc(bob, `ardyMedia/${MEDIA}`), mediaMeta("bob")),
+  );
+  await assertSucceeds(
+    setDoc(doc(bob, `ardyMedia/${MEDIA}/chunks/0`), chunk()),
+  );
   // Only declared chunk indexes, only the owner, never overwritten.
   await assertFails(setDoc(doc(bob, `ardyMedia/${MEDIA}/chunks/1`), chunk()));
   await assertFails(setDoc(doc(alice, `ardyMedia/${MEDIA}/chunks/0`), chunk()));
   await assertFails(setDoc(doc(bob, `ardyMedia/${MEDIA}/chunks/0`), chunk(4)));
-  await assertFails(setDoc(doc(bob, `ardyMedia/${MEDIA}`), mediaMeta("bob", { size: 9 })));
+  await assertFails(
+    setDoc(doc(bob, `ardyMedia/${MEDIA}`), mediaMeta("bob", { size: 9 })),
+  );
   await assertFails(
     setDoc(doc(bob, `ardyMedia/${MEDIA}/chunks/0x`), { data: "not-bytes" }),
   );
@@ -392,10 +399,16 @@ test("free-plan media: owners create chunked files; safe types and sizes only", 
   await assertFails(setDoc(doc(guest, `ardyMedia/${other}`), mediaMeta("bob")));
   await assertFails(setDoc(doc(alice, `ardyMedia/${other}`), mediaMeta("bob")));
   await assertFails(
-    setDoc(doc(bob, `ardyMedia/${other}`), mediaMeta("bob", { type: "text/html" })),
+    setDoc(
+      doc(bob, `ardyMedia/${other}`),
+      mediaMeta("bob", { type: "text/html" }),
+    ),
   );
   await assertFails(
-    setDoc(doc(bob, `ardyMedia/${other}`), mediaMeta("bob", { type: "image/svg+xml" })),
+    setDoc(
+      doc(bob, `ardyMedia/${other}`),
+      mediaMeta("bob", { type: "image/svg+xml" }),
+    ),
   );
   await assertFails(
     setDoc(
@@ -403,7 +416,9 @@ test("free-plan media: owners create chunked files; safe types and sizes only", 
       mediaMeta("bob", { size: 10 * 1024 * 1024 + 1, chunks: 11 }),
     ),
   );
-  await assertFails(setDoc(doc(bob, `ardyMedia/${other}`), mediaMeta("bob", { chunks: 12 })));
+  await assertFails(
+    setDoc(doc(bob, `ardyMedia/${other}`), mediaMeta("bob", { chunks: 12 })),
+  );
   await assertFails(setDoc(doc(bob, "ardyMedia/short"), mediaMeta("bob")));
   // Owners can free their media; others cannot.
   await assertFails(deleteDoc(doc(alice, `ardyMedia/${MEDIA}/chunks/0`)));
@@ -424,14 +439,42 @@ test("messages accept Ardy media links but not arbitrary hosts", async () => {
     setDoc(doc(db, "ardyRooms/lounge/channels/general/messages/media-ok"), {
       ...message("bob", ""),
       attachments: [
-        attachment(`https://ardy03851-bit.github.io/ardy-chat-web/ardy-media/${MEDIA}`),
+        attachment(
+          `https://ardy03851-bit.github.io/ardy-chat-web/ardy-media/${MEDIA}`,
+        ),
       ],
     }),
   );
   await assertFails(
     setDoc(doc(db, "ardyRooms/lounge/channels/general/messages/media-bad"), {
       ...message("bob", ""),
-      attachments: [attachment(`https://evil.example/ardy-chat-web/ardy-media/${MEDIA}`)],
+      attachments: [
+        attachment(`https://evil.example/ardy-chat-web/ardy-media/${MEDIA}`),
+      ],
     }),
   );
+});
+
+test("role badges are readable by members but only assignable from the console", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "ardyRoles/alice"), {
+      badges: ["owner"],
+    });
+    await setDoc(doc(ctx.firestore(), "ardyBadges/artist"), {
+      label: "Artist",
+    });
+  });
+  const bob = env.authenticatedContext("bob").firestore();
+  await assertSucceeds(getDocs(collection(bob, "ardyRoles")));
+  await assertSucceeds(getDoc(doc(bob, "ardyBadges/artist")));
+  await assertFails(setDoc(doc(bob, "ardyRoles/bob"), { badges: ["owner"] }));
+  await assertFails(updateDoc(doc(bob, "ardyRoles/alice"), { badges: [] }));
+  await assertFails(deleteDoc(doc(bob, "ardyRoles/alice")));
+  await assertFails(setDoc(doc(bob, "ardyBadges/owner"), { label: "Mine" }));
+  const alice = env.authenticatedContext("alice").firestore();
+  await assertFails(
+    setDoc(doc(alice, "ardyRoles/alice"), { badges: ["owner", "developer"] }),
+  );
+  const guest = env.unauthenticatedContext().firestore();
+  await assertFails(getDocs(collection(guest, "ardyRoles")));
 });

@@ -1,5 +1,5 @@
 import {
-  createIcons,
+  createElement as lucideElement,
   ArrowDown,
   ArrowRight,
   ArrowUp,
@@ -74,6 +74,13 @@ import {
   limit,
 } from "firebase/firestore";
 import { uploadMedia, deleteMedia, installMediaFallback } from "./media.js";
+import {
+  watchBadges,
+  stopBadges,
+  onBadges,
+  badgeIconsHTML,
+  isOwner,
+} from "./badges.js";
 import {
   auth,
   db,
@@ -231,8 +238,68 @@ const channels = [
   ["showcase", "Made something? Found something? Share it here."],
   ["off-topic", "Follow the conversation wherever it takes you."],
 ];
-function iconsNow() {
-  createIcons({ icons, attrs: { "aria-hidden": "true" } });
+// Only touch the DOM when markup actually changes, so menus never flicker.
+const htmlMemo = new WeakMap();
+function setHTML(el, html) {
+  if (!el || htmlMemo.get(el) === html) return false;
+  htmlMemo.set(el, html);
+  el.innerHTML = html;
+  return true;
+}
+// Keyed list reconcile: unchanged nodes (and playing audio/video, loaded images) stay put.
+const nodeHTML = new WeakMap();
+function patchList(container, items, { animateNew = false } = {}) {
+  const existing = new Map();
+  for (const node of container.children)
+    if (node.dataset.key) existing.set(node.dataset.key, node);
+  let index = 0;
+  for (const { key, html } of items) {
+    let node = existing.get(key);
+    existing.delete(key);
+    if (!node || nodeHTML.get(node) !== html) {
+      const t = document.createElement("template");
+      t.innerHTML = html.trim();
+      const fresh = t.content.firstElementChild;
+      fresh.dataset.key = key;
+      nodeHTML.set(fresh, html);
+      if (!node && animateNew) fresh.classList.add("is-new");
+      if (node) node.replaceWith(fresh);
+      node = fresh;
+    }
+    const at = container.children[index];
+    if (at !== node) container.insertBefore(node, at || null);
+    index++;
+  }
+  while (container.children.length > index) container.lastElementChild.remove();
+}
+// Converts only new <i data-lucide> placeholders. (Lucide's createIcons re-replaces
+// every existing <svg data-lucide> too, which rebuilt every button on each render.)
+const iconTemplates = new Map();
+const pascal = (name) =>
+  name.replace(
+    /(\w)(\w*)(_|-|\s*)/g,
+    (_, a, b) => a.toUpperCase() + b.toLowerCase(),
+  );
+function iconsNow(root = document) {
+  for (const el of root.querySelectorAll("i[data-lucide]")) {
+    const name = el.getAttribute("data-lucide");
+    let template = iconTemplates.get(name);
+    if (!template) {
+      const node = icons[pascal(name)];
+      if (!node) continue;
+      template = lucideElement(node);
+      template.setAttribute("aria-hidden", "true");
+      iconTemplates.set(name, template);
+    }
+    const svg = template.cloneNode(true);
+    for (const attr of el.attributes)
+      if (attr.name !== "class") svg.setAttribute(attr.name, attr.value);
+    svg.setAttribute(
+      "class",
+      `lucide lucide-${name}${el.className ? " " + el.className : ""}`,
+    );
+    el.replaceWith(svg);
+  }
 }
 function setSidebar(open) {
   $("#sidebar").classList.toggle("sidebar-open", open);
@@ -375,35 +442,64 @@ async function signIn() {
   }
 }
 function renderChannels() {
-  $("#channels").innerHTML = channels
-    .map(
-      ([id]) =>
-        `<button class="nav-item ${state.channel === id && state.view === "community" ? "active" : ""}" data-action="channel" data-id="${id}" aria-current="${state.channel === id ? "page" : "false"}"><i data-lucide="${id === "introductions" ? "hand" : id === "showcase" ? "layers-2" : "hash"}"></i><span>${id}</span>${id === state.channel ? '<span class="small-dot"></span>' : ""}</button>`,
-    )
-    .join("");
-  if (state.view === "dms") {
-    $("#channels").innerHTML =
-      `<button class="nav-item" data-action="new-dm"><i data-lucide="square-pen"></i><span>New direct message</span></button>`;
-    $("#channel-label").textContent = "Direct messages";
-    $("#dm-list").innerHTML = state.dms.length
-      ? state.dms
-          .map(
-            (r) =>
-              `<button class="nav-item ${state.roomId === r.id ? "active" : ""}" data-action="open-room" data-id="${esc(r.id)}"><i data-lucide="message-circle"></i><span>${esc(dmName(r))}</span></button>`,
-          )
-          .join("")
-      : '<p class="dm-empty">Your one-to-one conversations will feel right at home here.</p>';
-  } else {
-    $("#channel-label").textContent = "Conversations";
-    $("#dm-list").innerHTML = "";
-  }
-  $("#space-shortcuts").innerHTML = state.rooms
-    .filter((r) => r.id !== "lounge" && r.type !== "dm")
-    .map(
-      (r) =>
-        `<button class="rail-button space-shortcut ${r.id === state.roomId ? "active" : ""}" data-action="open-room" data-id="${esc(r.id)}" aria-label="${esc(r.name)}" title="${esc(r.name)}">${esc(initials(r.name))}</button>`,
-    )
-    .join("");
+  const dmsView = state.view === "dms";
+  const channelButtons = $("#channels").querySelectorAll(
+    '[data-action="channel"]',
+  );
+  const inPlace = !dmsView && channelButtons.length === channels.length;
+  if (inPlace)
+    for (const button of channelButtons) {
+      const on = button.dataset.id === state.channel;
+      button.classList.toggle("active", on);
+      button.setAttribute("aria-current", on ? "page" : "false");
+      const dot = button.querySelector(".small-dot");
+      if (on && !dot)
+        button.insertAdjacentHTML(
+          "beforeend",
+          '<span class="small-dot"></span>',
+        );
+      if (!on && dot) dot.remove();
+    }
+  const changed = [
+    !inPlace &&
+      setHTML(
+        $("#channels"),
+        dmsView
+          ? `<button class="nav-item" data-action="new-dm"><i data-lucide="square-pen"></i><span>New direct message</span></button>`
+          : channels
+              .map(
+                ([id]) =>
+                  `<button class="nav-item ${state.channel === id ? "active" : ""}" data-action="channel" data-id="${id}" aria-current="${state.channel === id ? "page" : "false"}"><i data-lucide="${id === "introductions" ? "hand" : id === "showcase" ? "layers-2" : "hash"}"></i><span>${id}</span>${id === state.channel ? '<span class="small-dot"></span>' : ""}</button>`,
+              )
+              .join(""),
+      ),
+    setHTML(
+      $("#dm-list"),
+      !dmsView
+        ? ""
+        : state.dms.length
+          ? state.dms
+              .map(
+                (r) =>
+                  `<button class="nav-item ${state.roomId === r.id ? "active" : ""}" data-action="open-room" data-id="${esc(r.id)}"><i data-lucide="message-circle"></i><span>${esc(dmName(r))}</span></button>`,
+              )
+              .join("")
+          : '<p class="dm-empty">Your one-to-one conversations will feel right at home here.</p>',
+    ),
+  ];
+  setText("#channel-label", dmsView ? "Direct messages" : "Conversations");
+  changed.push(
+    setHTML(
+      $("#space-shortcuts"),
+      state.rooms
+        .filter((r) => r.id !== "lounge" && r.type !== "dm")
+        .map(
+          (r) =>
+            `<button class="rail-button space-shortcut ${r.id === state.roomId ? "active" : ""}" data-action="open-room" data-id="${esc(r.id)}" aria-label="${esc(r.name)}" title="${esc(r.name)}">${esc(initials(r.name))}</button>`,
+        )
+        .join(""),
+    ),
+  );
   document
     .querySelectorAll(".rail-upper>.rail-button[data-action]")
     .forEach((b) =>
@@ -415,7 +511,7 @@ function renderChannels() {
           (b.dataset.action === "dms" && state.view === "dms"),
       ),
     );
-  iconsNow();
+  if (changed.some(Boolean)) iconsNow();
 }
 function dmName(room) {
   return (
@@ -424,28 +520,43 @@ function dmName(room) {
     "Direct message"
   );
 }
+function setText(selector, value) {
+  const el = $(selector);
+  if (el && el.textContent !== value) el.textContent = value;
+}
 function renderRoom() {
   const dm = state.room.type === "dm";
   const name = dm ? dmName(state.room) : state.room.name;
-  $("#space-title").textContent = state.view === "dms" ? "Your people" : name;
-  $("#space-subtitle").textContent = dm
-    ? "A conversation just for two."
-    : state.room.public
-      ? "An open door. A good conversation."
-      : "A private space for your circle.";
-  $("#channel-title").textContent = dm ? name : state.channel;
-  $("#channel-description").textContent = dm
-    ? "Just you and your person."
-    : channels.find((c) => c[0] === state.channel)?.[1] ||
-      "Make yourself at home.";
-  $("#details-space-name").textContent = name;
-  $("#details-space-description").textContent =
-    state.room.description || "A private place for your people to be together.";
-  $("#privacy-label").textContent = dm
-    ? "Private conversation"
-    : state.room.public
-      ? "Community space · Sign-in required"
-      : "Private space · Invite only";
+  setText("#space-title", state.view === "dms" ? "Your people" : name);
+  setText(
+    "#space-subtitle",
+    dm
+      ? "A conversation just for two."
+      : state.room.public
+        ? "An open door. A good conversation."
+        : "A private space for your circle.",
+  );
+  setText("#channel-title", dm ? name : state.channel);
+  setText(
+    "#channel-description",
+    dm
+      ? "Just you and your person."
+      : channels.find((c) => c[0] === state.channel)?.[1] ||
+          "Make yourself at home.",
+  );
+  setText("#details-space-name", name);
+  setText(
+    "#details-space-description",
+    state.room.description || "A private place for your people to be together.",
+  );
+  setText(
+    "#privacy-label",
+    dm
+      ? "Private conversation"
+      : state.room.public
+        ? "Community space · Sign-in required"
+        : "Private space · Invite only",
+  );
   $("#welcome").classList.toggle(
     "hidden",
     state.roomId !== "lounge" ||
@@ -466,29 +577,41 @@ const textHTML = richText;
 function renderMessages({ scroll = false } = {}) {
   const pane = $("#message-scroll"),
     nearBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 180;
-  $("#messages").innerHTML = state.messages
-    .map((m) => {
-      const own = m.senderId === state.user?.uid;
-      const date = new Date(m.sentAt || Date.now());
-      return `<article class="message ${m.deleted ? "deleted" : ""}" data-message-id="${esc(m.id)}" id="msg-${esc(m.id)}">
-    <button class="message-author-avatar" data-action="person" data-id="${esc(m.senderId)}" aria-label="View ${esc(m.senderName)}’s profile">${avatar(m)}</button><div class="message-body"><div class="message-meta"><button class="message-author-name" data-action="person" data-id="${esc(m.senderId)}">${esc(m.senderName)}</button><time datetime="${date.toISOString()}" title="${esc(date.toLocaleString())}">${date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>${m.editedAt ? '<span class="muted system-label">edited</span>' : ""}</div>
+  const items = state.messages.map((m) => {
+    const own = m.senderId === state.user?.uid;
+    const date = new Date(m.sentAt || Date.now());
+    const html = `<article class="message ${m.deleted ? "deleted" : ""}${isOwner(m.senderId) ? " from-owner" : ""}" data-message-id="${esc(m.id)}" id="msg-${esc(m.id)}">
+    <button class="message-author-avatar" data-action="person" data-id="${esc(m.senderId)}" aria-label="View ${esc(m.senderName)}’s profile">${avatar(m)}</button><div class="message-body"><div class="message-meta"><button class="message-author-name" data-action="person" data-id="${esc(m.senderId)}">${esc(m.senderName)}</button>${badgeIconsHTML(m.senderId)}<time datetime="${date.toISOString()}" title="${esc(date.toLocaleString())}">${date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>${m.editedAt ? '<span class="muted system-label">edited</span>' : ""}</div>
     ${m.reply && !m.deleted ? `<div class="message-reply">${esc(m.reply.name)}: ${esc(m.reply.text.slice(0, 120))}</div>` : ""}
     <p class="message-text">${m.deleted ? "This message was deleted." : textHTML(m.text)}</p>
     ${!m.deleted ? (m.attachments || []).map((a) => attachmentHTML(a)).join("") : ""}
     ${!m.deleted ? `<div class="message-actions"><button class="icon-button" data-action="reply" data-id="${esc(m.id)}" aria-label="Reply to message" title="Reply"><i data-lucide="reply"></i></button><button class="icon-button" data-action="react-menu" data-id="${esc(m.id)}" aria-label="React to message" title="React" aria-haspopup="true"><i data-lucide="smile-plus"></i></button><button class="icon-button" data-action="save-message" data-id="${esc(m.id)}" aria-label="Save message" title="Save for later"><i data-lucide="bookmark"></i></button>${own ? `<button class="icon-button" data-action="edit-message" data-id="${esc(m.id)}" aria-label="Edit message" title="Edit"><i data-lucide="pencil"></i></button><button class="icon-button" data-action="delete-message" data-id="${esc(m.id)}" aria-label="Delete message" title="Delete"><i data-lucide="trash-2"></i></button>` : `<button class="icon-button" data-action="report" data-id="${esc(m.id)}" aria-label="Report message" title="Report"><i data-lucide="flag"></i></button>`}</div>` : ""}
     <div class="message-reactions" id="reactions-${esc(m.id)}"></div></div></article>`;
-    })
-    .join("");
+    return { key: m.id, html };
+  });
+  const list = $("#messages");
+  const sameRoom = list.dataset.room === `${state.roomId}:${state.channel}`;
+  list.dataset.room = `${state.roomId}:${state.channel}`;
+  patchList(list, items, {
+    animateNew: sameRoom && state.ready && list.children.length > 0,
+  });
+  // While the first snapshot loads, show nothing rather than flashing "You're here early".
+  const waiting = !state.ready && !!state.user && navigator.onLine;
   $("#empty-conversation").classList.toggle(
     "hidden",
-    state.messages.length > 0,
+    state.messages.length > 0 || waiting,
   );
   if (state.user && state.messages.length === 0)
-    $("#empty-conversation").innerHTML =
-      `<div class="system-avatar">a.</div><div><strong>You’re here early.</strong><p>There’s a little room for the first hello. Why not make it yours?</p><p class="muted">Messages you send here will be visible to ${state.room.public ? "everyone signed in to this community" : "members of this space"}.</p></div>`;
-  $("#history-divider span").textContent = state.messages.length
-    ? `${state.messages.length >= 100 ? "Latest 100 messages · " : ""}${new Date(state.messages[0].sentAt).toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" })}`
-    : "A fresh start";
+    setHTML(
+      $("#empty-conversation"),
+      `<div class="system-avatar">a.</div><div><strong>You’re here early.</strong><p>There’s a little room for the first hello. Why not make it yours?</p><p class="muted">Messages you send here will be visible to ${state.room.public ? "everyone signed in to this community" : "members of this space"}.</p></div>`,
+    );
+  setText(
+    "#history-divider span",
+    state.messages.length
+      ? `${state.messages.length >= 100 ? "Latest 100 messages · " : ""}${new Date(state.messages[0].sentAt).toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" })}`
+      : "A fresh start",
+  );
   renderRoom();
   iconsNow();
   const latest = state.messages.at(-1);
@@ -536,26 +659,36 @@ function renderPresenceStack() {
       m.availability !== "invisible",
   );
   stack.classList.toggle("hidden", !here.length);
-  stack.innerHTML = `<span class="stack-faces">${here
-    .slice(0, 4)
-    .map((m) => avatar(m))
-    .join("")}</span><span class="stack-label"><strong>${here.length}</strong> here now</span>`;
+  setHTML(
+    stack,
+    `<span class="stack-faces">${here
+      .slice(0, 4)
+      .map((m) => avatar(m))
+      .join(
+        "",
+      )}</span><span class="stack-label"><strong>${here.length}</strong> here now</span>`,
+  );
 }
 function renderMembers() {
-  $("#member-count").textContent = String(state.members.length);
+  setText("#member-count", String(state.members.length));
   renderPresenceStack();
-  $("#members-list").innerHTML = state.members.length
-    ? state.members
-        .map((m) => {
-          const fresh =
-            navigator.onLine &&
-            Date.now() - m.lastSeen < 90000 &&
-            m.availability !== "invisible";
-          const availability = fresh ? m.availability || "online" : "invisible";
-          return `<button class="member-row" data-action="person" data-id="${esc(m.id)}">${avatar(m)}<div><strong>${esc(m.name)}${m.id === state.user?.uid ? " (you)" : ""}</strong><span>${esc(m.status || (fresh ? (availability === "online" ? "Around now" : AVAILABILITY[availability]) : "Member"))}</span></div><span class="availability-dot ${availability}"></span></button>`;
-        })
-        .join("")
-    : `<div class="people-empty"><i data-lucide="users-round"></i><p>Good company starts with you.</p><span>${state.user ? "Invite someone to settle in." : "Sign in to see who’s here."}</span></div>`;
+  const membersChanged = setHTML(
+    $("#members-list"),
+    state.members.length
+      ? state.members
+          .map((m) => {
+            const fresh =
+              navigator.onLine &&
+              Date.now() - m.lastSeen < 90000 &&
+              m.availability !== "invisible";
+            const availability = fresh
+              ? m.availability || "online"
+              : "invisible";
+            return `<button class="member-row" data-action="person" data-id="${esc(m.id)}">${avatar(m)}<div><strong><span class="member-name">${esc(m.name)}${m.id === state.user?.uid ? " (you)" : ""}</span>${badgeIconsHTML(m.id, { max: 2 })}</strong><span>${esc(m.status || (fresh ? (availability === "online" ? "Around now" : AVAILABILITY[availability]) : "Member"))}</span></div><span class="availability-dot ${availability}"></span></button>`;
+          })
+          .join("")
+      : `<div class="people-empty"><i data-lucide="users-round"></i><p>Good company starts with you.</p><span>${state.user ? "Invite someone to settle in." : "Sign in to see who’s here."}</span></div>`,
+  );
   const typing = navigator.onLine
     ? state.members.filter(
         (m) =>
@@ -580,7 +713,7 @@ function renderMembers() {
         Math.min(...typing.map((m) => m.typingAt + 7000 - Date.now())) + 30,
       ),
     );
-  iconsNow();
+  if (membersChanged) iconsNow();
 }
 const messagePath = (id) =>
   `ardyRooms/${state.roomId}/channels/${state.channel}/messages${id ? "/" + id : ""}`;
@@ -601,18 +734,22 @@ async function subscribeRoom({ scroll = true } = {}) {
     ? await cacheGet(`${userId}:${roomId}:${channel}`)
     : null;
   if (epoch !== roomEpoch || state.user?.uid !== userId) return;
+  // Members belong to the room, not the channel: keep them when only the channel changes.
+  const sameRoom = state.membersRoom === roomId;
   if (cached) {
     state.messages = cached.messages;
-    state.members = cached.members || [];
+    if (!sameRoom || !state.members.length)
+      state.members = cached.members || [];
     state.room = cached.room;
     renderMessages({ scroll });
     renderMembers();
   } else {
     state.messages = [];
-    state.members = [];
+    if (!sameRoom) state.members = [];
     renderMessages();
     renderMembers();
   }
+  state.membersRoom = roomId;
   if (!state.user || !navigator.onLine) return;
   const roomRef = doc(db, "ardyRooms", roomId);
   state.unsub.push(
@@ -647,8 +784,9 @@ async function subscribeRoom({ scroll = true } = {}) {
         state.messages = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
           .reverse();
-        renderMessages({ scroll: scroll && !state.ready });
+        const first = !state.ready;
         state.ready = true;
+        renderMessages({ scroll: scroll && first });
         cacheSet(`${userId}:${roomId}:${channel}`, {
           messages: state.messages,
           members: state.members,
@@ -687,14 +825,21 @@ function renderReaction(id) {
   const data = reactionCache.get(`${state.roomId}:${state.channel}:${id}`),
     target = $(`#reactions-${CSS.escape(id)}`);
   if (!target || !data) return;
-  target.innerHTML = Object.entries(data.kinds || {})
-    .filter(([kind, count]) => count && REACTIONS[kind])
-    .map(
-      ([kind, count]) =>
-        `<button class="reaction-button ${data.mine === kind ? "selected" : ""}" data-action="react" data-id="${esc(id)}" data-kind="${kind}" aria-label="${data.mine === kind ? "Remove" : "Add"} ${kind} reaction" aria-pressed="${data.mine === kind}"><span class="reaction-emoji">${REACTIONS[kind]}</span>${count}</button>`,
-    )
-    .join("");
+  setHTML(
+    target,
+    Object.entries(data.kinds || {})
+      .filter(([kind, count]) => count && REACTIONS[kind])
+      .map(
+        ([kind, count]) =>
+          `<button class="reaction-button ${data.mine === kind ? "selected" : ""}" data-action="react" data-id="${esc(id)}" data-kind="${kind}" aria-label="${data.mine === kind ? "Remove" : "Add"} ${kind} reaction" aria-pressed="${data.mine === kind}">${reactionGlyph(kind)}${count}</button>`,
+      )
+      .join(""),
+  );
 }
+const reactionGlyph = (kind) =>
+  kind === "coin"
+    ? `<span class="reaction-emoji reaction-coin"><img src="${import.meta.env.BASE_URL}badges/coin.webp" alt="" width="18" height="18"></span>`
+    : `<span class="reaction-emoji">${REACTIONS[kind]}</span>`;
 function subscribeReactions() {
   if (!navigator.onLine) return;
   const needed = new Set(
@@ -964,8 +1109,8 @@ async function toggleVoiceRecording() {
   } catch {
     return toast("Allow microphone access to record a voice message.");
   }
-  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find(
-    (t) => MediaRecorder.isTypeSupported?.(t),
+  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((t) =>
+    MediaRecorder.isTypeSupported?.(t),
   );
   const chunks = [];
   recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
@@ -999,7 +1144,10 @@ async function toggleVoiceRecording() {
   tick();
   recordTimer = setInterval(tick, 500);
 }
-const EMOJI = "😀 😂 🥹 😍 🥰 😎 🤔 😮 😴 🥺 😭 😤 👍 👏 🙌 🙏 💪 👀 🔥 ✨ 💯 ❤️ 🧡 🤍 🎉 🎶 ☕ 🍕 🌙 ☀️ 🌊 🚀".split(" ");
+const EMOJI =
+  "😀 😂 🥹 😍 🥰 😎 🤔 😮 😴 🥺 😭 😤 👍 👏 🙌 🙏 💪 👀 🔥 ✨ 💯 ❤️ 🧡 🤍 🎉 🎶 ☕ 🍕 🌙 ☀️ 🌊 🚀".split(
+    " ",
+  );
 function toggleEmojiPicker() {
   const existing = $(".emoji-picker");
   if (existing) return existing.remove();
@@ -1306,7 +1454,7 @@ function openReactionMenu(button, id) {
   menu.innerHTML = Object.entries(REACTIONS)
     .map(
       ([kind, emoji], i) =>
-        `<button role="menuitem" data-action="react" data-id="${esc(id)}" data-kind="${kind}" aria-label="React with ${kind}" style="--i:${i}">${emoji}</button>`,
+        `<button role="menuitem" data-action="react" data-id="${esc(id)}" data-kind="${kind}" aria-label="${kind === "coin" ? "Tip a copper coin" : "React with " + kind}" title="${kind === "coin" ? "Tip a copper coin" : kind}" style="--i:${i}">${kind === "coin" ? reactionGlyph(kind) : emoji}</button>`,
     )
     .join("");
   document.body.append(menu);
@@ -1342,9 +1490,31 @@ async function react(id, kind = "heart") {
     const path = `${messagePath(id)}/reactions/${state.user.uid}`;
     const existing = await getDoc(doc(db, path));
     const same = existing.exists() && existing.data().kind === kind;
+    if (kind === "coin" && !same) coinBurst(id);
     await write(path, same ? null : { kind }, { remove: same });
   } catch (e) {
     showError(e);
+  }
+}
+function coinBurst(id) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const anchor = document.getElementById(`msg-${id}`);
+  if (!anchor) return;
+  const box =
+    anchor
+      .querySelector(".message-text, .message-body")
+      ?.getBoundingClientRect() || anchor.getBoundingClientRect();
+  for (let i = 0; i < 5; i++) {
+    const coin = document.createElement("img");
+    coin.src = `${import.meta.env.BASE_URL}badges/coin.webp`;
+    coin.alt = "";
+    coin.className = "coin-burst";
+    coin.style.left = `${box.left + Math.min(box.width, 160) * Math.random()}px`;
+    coin.style.top = `${box.top + 6}px`;
+    coin.style.setProperty("--dx", `${(Math.random() - 0.5) * 120}px`);
+    coin.style.setProperty("--delay", `${i * 60}ms`);
+    document.body.append(coin);
+    coin.addEventListener("animationend", () => coin.remove(), { once: true });
   }
 }
 async function saveMessage(id) {
@@ -1857,6 +2027,22 @@ document.addEventListener("submit", async (event) => {
   }
 });
 $("#composer").addEventListener("keydown", (event) => {
+  // Up arrow in an empty composer edits your most recent message.
+  if (
+    event.key === "ArrowUp" &&
+    !event.shiftKey &&
+    !event.altKey &&
+    event.target.id === "message-input" &&
+    !event.target.value
+  ) {
+    const mine = state.messages.findLast(
+      (m) => m.senderId === state.user?.uid && !m.deleted,
+    );
+    if (mine) {
+      event.preventDefault();
+      return editMessage(mine.id);
+    }
+  }
   if (
     event.key === "Enter" &&
     !event.shiftKey &&
@@ -1886,6 +2072,24 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     search();
   }
+  // Alt + ↑/↓ moves between channels.
+  if (
+    event.altKey &&
+    (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+    state.view === "community" &&
+    state.room?.type !== "dm"
+  ) {
+    event.preventDefault();
+    const ids = channels.map(([id]) => id);
+    const next =
+      ids[
+        (ids.indexOf(state.channel) +
+          (event.key === "ArrowDown" ? 1 : -1) +
+          ids.length) %
+          ids.length
+      ];
+    openRoom(state.roomId, next);
+  }
   if (event.key === "Escape") {
     setSidebar(false);
     $("#details").classList.remove("details-open");
@@ -1909,6 +2113,24 @@ $("#modal").addEventListener("click", (event) => {
     )
       $("#modal").close();
   }
+});
+// Double-click (or double-tap) a message to send a heart.
+$("#messages").addEventListener("dblclick", (event) => {
+  const message = event.target.closest(".message:not(.deleted)");
+  if (
+    !message ||
+    event.target.closest("button, a, audio, video, img, .message-actions")
+  )
+    return;
+  getSelection()?.removeAllRanges();
+  const id = message.dataset.messageId;
+  const mine = reactionCache.get(
+    `${state.roomId}:${state.channel}:${id}`,
+  )?.mine;
+  if (mine !== "heart") react(id, "heart");
+  message.classList.remove("heart-pop");
+  void message.offsetWidth;
+  message.classList.add("heart-pop");
 });
 let dragDepth = 0;
 document.addEventListener("dragenter", (e) => {
@@ -1943,8 +2165,10 @@ document.addEventListener("paste", (e) => {
 function updateNetwork() {
   const online = navigator.onLine;
   $("#network-status").classList.toggle("offline", !online);
-  $("#network-status").innerHTML =
-    `<span class="status-dot"></span><span>${online ? "Online" : 'Offline<span class="network-extra"> · Read-only</span>'}</span>`;
+  setHTML(
+    $("#network-status"),
+    `<span class="status-dot"></span><span>${online ? "Online" : 'Offline<span class="network-extra"> · Read-only</span>'}</span>`,
+  );
   if (!online) {
     $("#connection-banner").textContent =
       "You’re offline. Your visited conversations are here to read. Sending, uploads, and calls will return when you reconnect.";
@@ -2004,7 +2228,12 @@ function renderUser() {
   $("#login-top").classList.toggle("hidden", !!p);
   $("#profile-top").classList.toggle("hidden", !p);
   $("#profile-top").innerHTML = p ? avatar(p) : "";
-  $("#user-name").textContent = p ? p.name : "Your space awaits";
+  setHTML(
+    $("#user-name"),
+    p
+      ? `<span>${esc(p.name)}</span>${badgeIconsHTML(state.user?.uid, { max: 2 })}`
+      : "Your space awaits",
+  );
   $("#user-status").textContent = p
     ? !navigator.onLine
       ? "Offline · Read-only"
@@ -2039,6 +2268,8 @@ async function subscribeGlobal() {
   state.dms = dms;
   renderChannels();
   if (!navigator.onLine) return;
+  watchBadges();
+  state.globalUnsub.push(stopBadges);
   state.globalUnsub.push(
     onSnapshot(
       collection(db, "ardyUsers", userId, "rooms"),
@@ -2279,3 +2510,14 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible")
     document.title = "Ardy · Your people, a little closer";
 });
+let badgeFrame = 0;
+onBadges(() => {
+  cancelAnimationFrame(badgeFrame);
+  badgeFrame = requestAnimationFrame(() => {
+    renderMessages();
+    renderMembers();
+    renderUser();
+  });
+});
+// Entrance animations play once; after that, toggling panels never replays them.
+setTimeout(() => document.documentElement.classList.add("booted"), 1600);

@@ -49,6 +49,15 @@ service cloud.firestore {
         (items.size() < 5 || shortString(items[4],24)) &&
         (items.size() < 6 || shortString(items[5],24));
     }
+    // Role badges are assigned from the Firebase console / Admin SDK only.
+    match /ardyRoles/{userId} {
+      allow read: if signed();
+      allow write: if false;
+    }
+    match /ardyBadges/{badgeId} {
+      allow read: if signed();
+      allow write: if false;
+    }
     match /ardyUsers/{userId} {
       allow get: if signed();
       allow list: if false;
@@ -180,7 +189,7 @@ service cloud.firestore {
           allow read: if member(rid);
           allow create, update: if member(rid) && userId == request.auth.uid &&
             request.resource.data.keys().hasOnly(['kind']) &&
-            request.resource.data.kind in ['heart','fire','laugh','wow','sad','clap'] &&
+            request.resource.data.kind in ['heart','fire','laugh','wow','sad','clap','coin'] &&
             exists(/databases/$(database)/documents/ardyRooms/$(rid)/channels/$(channelId)/messages/$(messageId));
           allow delete: if member(rid) && userId == request.auth.uid;
         }
