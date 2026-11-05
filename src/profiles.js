@@ -9,6 +9,7 @@ import {
   BANNERS,
   ACCENTS,
   AVAILABILITY,
+  profileChecklist,
 } from "./utils.js";
 import { getPreferences, setPreferences } from "./preferences.js";
 
@@ -27,14 +28,29 @@ export function profileCardHTML(
   { preview = false, compact = false, footer = "" } = {},
 ) {
   const p = normalizeProfile(raw);
-  return `<article class="profile-card ${compact ? "profile-card-small" : ""} frame-${p.frame} effect-${p.effect}" style="--profile-accent:${p.accent}" data-banner="${p.banner}">
-    <div class="profile-banner">${p.bannerURL ? `<img src="${esc(p.bannerURL)}" alt="Profile banner" loading="lazy">` : '<span class="banner-light" aria-hidden="true"></span>'}${preview ? '<span class="draft-badge">Profile preview</span>' : ""}</div>
+  let localTime = "";
+  if (p.timeZone)
+    try {
+      localTime = new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: p.timeZone,
+      });
+    } catch {}
+  const embers =
+    p.effect === "embers"
+      ? `<span class="profile-embers" aria-hidden="true">${"<i></i>".repeat(9)}</span>`
+      : "";
+  return `<article class="profile-card ${compact ? "profile-card-small" : ""} frame-${p.frame} effect-${p.effect} card-${p.cardStyle}" style="--profile-accent:${p.accent}" data-banner="${p.banner}">
+    <div class="profile-banner">${p.bannerURL ? `<img src="${esc(p.bannerURL)}" alt="Profile banner" loading="lazy">` : '<span class="banner-light" aria-hidden="true"></span>'}${embers}${preview ? '<span class="draft-badge">Profile preview</span>' : ""}</div>
+    ${p.badge ? `<span class="profile-badge">${esc(p.badge)}</span>` : ""}
     <div class="profile-card-content"><div class="profile-avatar-row"><span class="profile-avatar shape-${p.avatarShape}">${p.photoURL ? `<img src="${esc(p.photoURL)}" alt="" referrerpolicy="no-referrer">` : esc(initials(p.name))}</span><span class="profile-status-label"><span class="availability-dot ${p.availability}"></span>${esc(AVAILABILITY[p.availability])}</span></div>
     <div class="profile-identity"><h3 class="name-${p.nameStyle}">${esc(p.name)}</h3>${p.pronouns ? `<span class="profile-pronouns">${esc(p.pronouns)}</span>` : ""}</div>
     ${p.status ? `<p class="profile-status"><i data-lucide="message-circle"></i>${esc(p.status)}</p>` : ""}
+    ${p.nowPlaying ? `<p class="profile-now-playing"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span><small>Now playing</small>${esc(p.nowPlaying)}</span></p>` : ""}
     <p class="profile-bio ${p.bio ? "" : "empty-bio"}">${esc(p.bio || (preview ? "A few words can be the start of a good conversation." : "Some things are better discovered in conversation."))}</p>
     ${p.interests.length ? `<div class="profile-interests">${p.interests.map((interest) => `<span>${esc(interest)}</span>`).join("")}</div>` : ""}
-    ${p.location || p.website ? `<div class="profile-links">${p.location ? `<span><i data-lucide="map-pin"></i>${esc(p.location)}</span>` : ""}${p.website ? `<a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer"><i data-lucide="link"></i>${esc(new URL(p.website).hostname)}<i data-lucide="arrow-up-right"></i></a>` : ""}</div>` : ""}
+    ${p.location || p.website || localTime ? `<div class="profile-links">${p.location ? `<span><i data-lucide="map-pin"></i>${esc(p.location)}</span>` : ""}${localTime ? `<span><i data-lucide="clock"></i>${esc(localTime)} local time</span>` : ""}${p.website ? `<a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer"><i data-lucide="link"></i>${esc(new URL(p.website).hostname)}<i data-lucide="arrow-up-right"></i></a>` : ""}</div>` : ""}
     ${footer ? `<div class="profile-card-footer">${footer}</div>` : ""}</div></article>`;
 }
 
@@ -112,7 +128,10 @@ function identityForm() {
         "",
       )}</select><span class="field-hint">Do not disturb declines incoming calls. Invisible hides your active presence.</span></div>
     <div class="form-grid">${input("location", "Location", 60, { placeholder: "As broad as you like" })}${input("website", "Website", 2048, { placeholder: "https://your-site.com", type: "url" })}</div>
-    ${input("interests", "Your interests", 160, { placeholder: "Music, design, photography" })}<p class="field-hint">Up to 6 interests, separated by commas. 24 characters each.</p>`;
+    ${input("interests", "Your interests", 160, { placeholder: "Music, design, photography" })}<p class="field-hint">Up to 6 interests, separated by commas. 24 characters each.</p>
+    <div class="form-grid">${input("badge", "Profile badge", 20, { placeholder: "Night owl" })}${input("nowPlaying", "Now playing", 60, { placeholder: "Song, album or podcast" })}</div>
+    <p class="field-hint">Your badge appears as a small pill on your card. Keep it short.</p>
+    <div class="setting-row"><div><strong>Show my local time</strong><span>${draft.values.timeZone ? `Shown as ${esc(draft.values.timeZone.replace(/_/g, " "))}.` : "Helps people know when you’re around."}</span></div><button type="button" class="switch" role="switch" aria-checked="${Boolean(draft.values.timeZone)}" aria-label="Show my local time" data-studio-action="timezone"></button></div>`;
 }
 function styleForm() {
   const p = draft.values;
@@ -135,6 +154,8 @@ function styleForm() {
         ["none", "Minimal"],
         ["ring", "Accent ring"],
         ["glow", "Soft glow"],
+        ["copper", "Copper metal"],
+        ["pulse", "Live pulse"],
       ],
       p.frame,
     )}</div>
@@ -143,6 +164,8 @@ function styleForm() {
       [
         ["sans", "Modern"],
         ["serif", "Editorial"],
+        ["italic", "Copper italic"],
+        ["metal", "Metallic"],
       ],
       p.nameStyle,
     )}</div>
@@ -151,9 +174,22 @@ function styleForm() {
       [
         ["none", "Still"],
         ["aurora", "Slow light"],
+        ["spotlight", "Spotlight"],
+        ["shimmer", "Shimmer"],
+        ["embers", "Embers"],
+        ["grain", "Film grain"],
       ],
       p.effect,
-    )}<span class="field-hint">Subtle ambient movement. Always still with reduced motion.</span></div>`;
+    )}<span class="field-hint">Subtle ambient movement. Always still with reduced motion.</span></div>
+    <div class="form-field"><label>Card finish</label>${choices(
+      "cardStyle",
+      [
+        ["glass", "Glass"],
+        ["solid", "Solid"],
+        ["outline", "Outline"],
+      ],
+      p.cardStyle,
+    )}</div>`;
 }
 function preferencesForm() {
   const p = getPreferences();
@@ -208,7 +244,7 @@ function renderStudio() {
     `<div class="studio-layout"><nav class="studio-nav" aria-label="Profile settings">${tabs.map(([id, label, icon]) => `<button type="button" class="${id === activeTab ? "active" : ""}" data-studio-action="tab" data-value="${id}" aria-current="${id === activeTab ? "page" : "false"}"><i data-lucide="${icon}"></i>${label}<i data-lucide="chevron-right"></i></button>`).join("")}<div class="studio-nav-note"><i data-lucide="fingerprint"></i><p>No two people are the same.<br>Your profile shouldn’t be either.</p></div></nav>
     <form id="profile-studio-form" class="studio-form"><div class="studio-fields">${form}</div>
     ${activeTab !== "preferences" ? `<footer class="studio-save"><span>${user ? "Visible to other signed-in people when published." : "Local draft only. Sign in to publish."}</span><div id="studio-feedback" class="studio-feedback hidden" role="status"></div><button class="primary-button" id="publish-profile" type="submit" ${saving ? "disabled" : ""}>${saving ? "Saving…" : user ? "Publish profile" : "Save profile draft"}<i data-lucide="arrow-up-right"></i></button></footer>` : '<div class="preference-saved"><i data-lucide="check"></i> Preferences saved in this browser</div>'}</form>
-    <aside class="studio-preview"><div class="preview-heading"><span>Live preview</span><span class="preview-live-dot"></span></div><div id="profile-live-preview">${profileCardHTML(draft.values, { preview: true })}</div><p class="preview-explanation">${user ? "This is how your profile will look. Publish to make your changes visible." : "Try everything before signing in. This preview is not a member account."}</p>${user ? `<div class="profile-id-panel"><span>Your Ardy ID</span><code>${esc(user.uid)}</code><div><button type="button" class="text-button" data-action="copy-id"><i data-lucide="copy"></i> Copy ID</button><button type="button" class="text-button" data-studio-action="share-profile"><i data-lucide="link"></i> Profile link</button></div></div>` : '<button type="button" class="secondary-button full-width" data-action="login">Sign in to publish <i data-lucide="arrow-right"></i></button>'}</aside></div>
+    <aside class="studio-preview"><div class="preview-heading"><span>Live preview</span><span class="preview-live-dot"></span></div><div id="profile-live-preview">${profileCardHTML(draft.values, { preview: true })}</div><div id="profile-checklist">${checklistHTML()}</div><p class="preview-explanation">${user ? "This is how your profile will look. Publish to make your changes visible." : "Try everything before signing in. This preview is not a member account."}</p>${user ? `<div class="profile-id-panel"><span>Your Ardy ID</span><code>${esc(user.uid)}</code><div><button type="button" class="text-button" data-action="copy-id"><i data-lucide="copy"></i> Copy ID</button><button type="button" class="text-button" data-studio-action="share-profile"><i data-lucide="link"></i> Profile link</button></div></div>` : '<button type="button" class="secondary-button full-width" data-action="login">Sign in to publish <i data-lucide="arrow-right"></i></button>'}</aside></div>
     <input type="file" id="profile-avatar-file" class="hidden" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" data-profile-upload="avatar"><input type="file" id="profile-banner-file" class="hidden" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" data-profile-upload="banner">`,
   );
   $("#modal").classList.add("studio-dialog");
@@ -227,10 +263,18 @@ function renderStudio() {
     replacement?.focus({ preventScroll: true });
   }
 }
+function checklistHTML() {
+  const items = profileChecklist(draft.values);
+  const done = items.filter(([, ok]) => ok).length;
+  const pct = Math.round((done / items.length) * 100);
+  return `<section class="profile-checklist" aria-label="Profile strength"><div class="checklist-head"><span>Profile strength</span><strong>${pct}%</strong></div><div class="checklist-rule" style="--progress:${pct}%"><span></span></div><ul>${items.map(([label, ok]) => `<li class="${ok ? "done" : ""}"><i data-lucide="${ok ? "check" : "x"}"></i>${label}</li>`).join("")}</ul></section>`;
+}
 function updatePreview() {
   const target = $("#profile-live-preview");
   if (target)
     target.innerHTML = profileCardHTML(draft.values, { preview: true });
+  const list = $("#profile-checklist");
+  if (list) list.innerHTML = checklistHTML();
   if ($("#bio-count"))
     $("#bio-count").textContent = `${draft.values.bio.length}/500`;
   hooks.icons();
@@ -484,6 +528,12 @@ export function initProfiles(config) {
       }
       if (action === "choose") {
         draft.values[field] = value;
+        return renderStudio();
+      }
+      if (action === "timezone") {
+        draft.values.timeZone = draft.values.timeZone
+          ? ""
+          : Intl.DateTimeFormat().resolvedOptions().timeZone || "";
         return renderStudio();
       }
       if (action === "palette") {

@@ -142,3 +142,25 @@ test("search combines text, author, attachment and date filters", () => {
     ["one"],
   );
 });
+
+test("profile customisation fields are bounded and fall back safely", async () => {
+  const { normalizeProfile, profileChecklist } = await import("../src/utils.js");
+  const p = normalizeProfile({
+    name: "Jay",
+    badge: "b".repeat(40),
+    cardStyle: "neon",
+    effect: "embers",
+    frame: "copper",
+    nameStyle: "metal",
+    nowPlaying: "Song",
+    timeZone: "Not/AZone",
+  });
+  assert.equal(p.badge.length, 20);
+  assert.equal(p.cardStyle, "glass");
+  assert.equal(p.effect, "embers");
+  assert.equal(p.frame, "copper");
+  assert.equal(p.nameStyle, "metal");
+  assert.equal(p.timeZone, "");
+  assert.equal(normalizeProfile({ timeZone: "Europe/Dublin" }).timeZone, "Europe/Dublin");
+  assert.ok(profileChecklist(p).some(([label, ok]) => label === "Now playing" && ok));
+});

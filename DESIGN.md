@@ -32,3 +32,12 @@ Motion is interaction feedback, not an entrance sequence. Optional profile effec
 - **Editor and drawers:** phone testing exposed a publish footer constrained by its form box; the flattened mobile layout keeps the control visible. Opening a DM from the tablet profile drawer now dismisses that drawer instead of leaving it over Send.
 
 The central question is still “where can I have a conversation?” rather than “which plan can I buy?” The three reference-inspired cards navigate to real channels, while the right rail emphasizes the current person's profile instead of invented activity or member counts.
+
+## Ember edition (layered in `src/ember.css`)
+
+- Frame: drifting peach ambient light behind the app plus a bright rim light on the lower-right edge.
+- Glass cards: film grain, a soft cursor-following light, and a top spotlight on featured cards.
+- Copper pill buttons with white text, a dark arrow disc and a hover sheen.
+- Outlined segmented controls and dark knob switches; thin check/cross lists with a glowing-dot rule.
+- Display type is Gambetta (wide editorial serif); emphasis uses a slowly sweeping copper metallic italic.
+- All motion is disabled by the existing reduced-motion preference.

@@ -35,7 +35,31 @@ export const initials = (name) =>
     .map((s) => [...s][0])
     .join("")
     .toUpperCase();
-export const BANNERS = ["copper", "ember", "ocean", "forest", "moon", "rose"];
+export const BANNERS = [
+  "copper",
+  "ember",
+  "ocean",
+  "forest",
+  "moon",
+  "rose",
+  "dusk",
+  "aurora",
+  "noir",
+  "sunset",
+];
+export const FRAMES = ["none", "ring", "glow", "copper", "pulse"];
+export const NAME_STYLES = ["sans", "serif", "italic", "metal"];
+export const EFFECTS = ["none", "aurora", "spotlight", "shimmer", "embers", "grain"];
+export const CARD_STYLES = ["glass", "solid", "outline"];
+export function validTimeZone(value) {
+  if (typeof value !== "string" || !value || value.length > 64) return "";
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return value;
+  } catch {
+    return "";
+  }
+}
 export const ACCENTS = [
   "#e8a17e",
   "#e0bb78",
@@ -80,9 +104,13 @@ export function normalizeProfile(profile = {}) {
     banner: pick(profile.banner, BANNERS, "copper"),
     bannerURL: safeURL(profile.bannerURL, { image: true }),
     avatarShape: pick(profile.avatarShape, ["circle", "squircle"], "circle"),
-    frame: pick(profile.frame, ["none", "ring", "glow"], "ring"),
-    nameStyle: pick(profile.nameStyle, ["sans", "serif"], "sans"),
-    effect: pick(profile.effect, ["none", "aurora"], "none"),
+    frame: pick(profile.frame, FRAMES, "ring"),
+    nameStyle: pick(profile.nameStyle, NAME_STYLES, "sans"),
+    effect: pick(profile.effect, EFFECTS, "none"),
+    badge: str(profile.badge, 20),
+    cardStyle: pick(profile.cardStyle, CARD_STYLES, "glass"),
+    nowPlaying: str(profile.nowPlaying, 60),
+    timeZone: validTimeZone(profile.timeZone),
   };
 }
 
@@ -187,3 +215,25 @@ export function richText(value) {
     .replace(/~~([^~\n]+)~~/g, "<s>$1</s>")
     .replace(/\u0000(\d+)\u0000/g, (_, i) => tokens[Number(i)] || "");
 }
+
+// How complete a profile feels, shown as a check list in the studio.
+export function profileChecklist(p) {
+  return [
+    ["Profile photo", Boolean(p.photoURL)],
+    ["A few words about you", Boolean(p.bio)],
+    ["A little status", Boolean(p.status)],
+    ["Interests", p.interests.length > 0],
+    ["Pronouns", Boolean(p.pronouns)],
+    ["Personal banner", Boolean(p.bannerURL) || p.banner !== "copper"],
+    ["Profile badge", Boolean(p.badge)],
+    ["Now playing", Boolean(p.nowPlaying)],
+  ];
+}
+export const REACTIONS = {
+  heart: "\u2764\ufe0f",
+  fire: "\ud83d\udd25",
+  laugh: "\ud83d\ude02",
+  wow: "\ud83d\ude2e",
+  sad: "\ud83e\udd7a",
+  clap: "\ud83d\udc4f",
+};

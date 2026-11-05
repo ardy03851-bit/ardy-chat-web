@@ -19,7 +19,7 @@ service cloud.firestore {
       return invite.active == true && invite.roomId == rid && room(rid).inviteCode == code;
     }
     function validProfile(data) {
-      return data.keys().hasOnly(['uid','name','photoURL','bio','pronouns','status','availability','location','website','interests','accent','banner','bannerURL','avatarShape','frame','nameStyle','effect']) &&
+      return data.keys().hasOnly(['uid','name','photoURL','bio','pronouns','status','availability','location','website','interests','accent','banner','bannerURL','avatarShape','frame','nameStyle','effect','badge','cardStyle','nowPlaying','timeZone']) &&
         data.uid == request.auth.uid && shortString(data.name,48) &&
         data.name.size() > 0 && validPhoto(data.photoURL) && shortString(data.bio,500) &&
         (!('pronouns' in data) || shortString(data.pronouns,32)) &&
@@ -28,12 +28,16 @@ service cloud.firestore {
         (!('website' in data) || (shortString(data.website,2048) && (data.website == '' || data.website.matches('https://.*')))) &&
         (!('availability' in data) || data.availability in ['online','away','busy','invisible']) &&
         (!('accent' in data) || (data.accent is string && data.accent.matches('#[0-9a-fA-F]{6}'))) &&
-        (!('banner' in data) || data.banner in ['copper','ember','ocean','forest','moon','rose']) &&
+        (!('banner' in data) || data.banner in ['copper','ember','ocean','forest','moon','rose','dusk','aurora','noir','sunset']) &&
         (!('bannerURL' in data) || validPhoto(data.bannerURL)) &&
         (!('avatarShape' in data) || data.avatarShape in ['circle','squircle']) &&
-        (!('frame' in data) || data.frame in ['none','ring','glow']) &&
-        (!('nameStyle' in data) || data.nameStyle in ['sans','serif']) &&
-        (!('effect' in data) || data.effect in ['none','aurora']) &&
+        (!('frame' in data) || data.frame in ['none','ring','glow','copper','pulse']) &&
+        (!('nameStyle' in data) || data.nameStyle in ['sans','serif','italic','metal']) &&
+        (!('effect' in data) || data.effect in ['none','aurora','spotlight','shimmer','embers','grain']) &&
+        (!('badge' in data) || shortString(data.badge,20)) &&
+        (!('cardStyle' in data) || data.cardStyle in ['glass','solid','outline']) &&
+        (!('nowPlaying' in data) || shortString(data.nowPlaying,60)) &&
+        (!('timeZone' in data) || (shortString(data.timeZone,64) && data.timeZone.matches('[A-Za-z0-9_+/-]*'))) &&
         (!('interests' in data) || validInterests(data.interests));
     }
     function validInterests(items) {
@@ -176,7 +180,7 @@ service cloud.firestore {
           allow read: if member(rid);
           allow create, update: if member(rid) && userId == request.auth.uid &&
             request.resource.data.keys().hasOnly(['kind']) &&
-            request.resource.data.kind == 'heart' &&
+            request.resource.data.kind in ['heart','fire','laugh','wow','sad','clap'] &&
             exists(/databases/$(database)/documents/ardyRooms/$(rid)/channels/$(channelId)/messages/$(messageId));
           allow delete: if member(rid) && userId == request.auth.uid;
         }

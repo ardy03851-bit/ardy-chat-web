@@ -47,6 +47,11 @@ import {
   Settings2,
   SlidersHorizontal,
   Smile,
+  SmilePlus,
+  Clock,
+  Square,
+  Info,
+  Sparkles,
   SquarePen,
   Trash2,
   Type,
@@ -95,6 +100,7 @@ import {
   richText,
   searchMessages,
   AVAILABILITY,
+  REACTIONS,
 } from "./utils.js";
 import {
   initProfiles,
@@ -162,6 +168,11 @@ const icons = {
   Settings2,
   SlidersHorizontal,
   Smile,
+  SmilePlus,
+  Clock,
+  Square,
+  Info,
+  Sparkles,
   SquarePen,
   Trash2,
   Type,
@@ -257,6 +268,20 @@ function avatar(profile, className = "avatar") {
   return `<span class="${className}">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(profile.name || profile.senderName))}</span>`;
 }
 installMediaFallback(document);
+// Cursor-following light on glass cards (the reference's soft spotlight).
+document.addEventListener(
+  "pointermove",
+  (event) => {
+    const card = event.target.closest?.(
+      ".starter-card, .profile-card, .composer, .sidebar-note, .attachment-audio",
+    );
+    if (!card) return;
+    const box = card.getBoundingClientRect();
+    card.style.setProperty("--mx", `${event.clientX - box.left}px`);
+    card.style.setProperty("--my", `${event.clientY - box.top}px`);
+  },
+  { passive: true },
+);
 document.addEventListener(
   "error",
   (event) => {
@@ -450,7 +475,7 @@ function renderMessages({ scroll = false } = {}) {
     ${m.reply && !m.deleted ? `<div class="message-reply">${esc(m.reply.name)}: ${esc(m.reply.text.slice(0, 120))}</div>` : ""}
     <p class="message-text">${m.deleted ? "This message was deleted." : textHTML(m.text)}</p>
     ${!m.deleted ? (m.attachments || []).map((a) => attachmentHTML(a)).join("") : ""}
-    ${!m.deleted ? `<div class="message-actions"><button class="icon-button" data-action="reply" data-id="${esc(m.id)}" aria-label="Reply to message" title="Reply"><i data-lucide="reply"></i></button><button class="icon-button" data-action="react" data-id="${esc(m.id)}" aria-label="Like message" title="Like"><i data-lucide="heart"></i></button><button class="icon-button" data-action="save-message" data-id="${esc(m.id)}" aria-label="Save message" title="Save for later"><i data-lucide="bookmark"></i></button>${own ? `<button class="icon-button" data-action="edit-message" data-id="${esc(m.id)}" aria-label="Edit message" title="Edit"><i data-lucide="pencil"></i></button><button class="icon-button" data-action="delete-message" data-id="${esc(m.id)}" aria-label="Delete message" title="Delete"><i data-lucide="trash-2"></i></button>` : `<button class="icon-button" data-action="report" data-id="${esc(m.id)}" aria-label="Report message" title="Report"><i data-lucide="flag"></i></button>`}</div>` : ""}
+    ${!m.deleted ? `<div class="message-actions"><button class="icon-button" data-action="reply" data-id="${esc(m.id)}" aria-label="Reply to message" title="Reply"><i data-lucide="reply"></i></button><button class="icon-button" data-action="react-menu" data-id="${esc(m.id)}" aria-label="React to message" title="React" aria-haspopup="true"><i data-lucide="smile-plus"></i></button><button class="icon-button" data-action="save-message" data-id="${esc(m.id)}" aria-label="Save message" title="Save for later"><i data-lucide="bookmark"></i></button>${own ? `<button class="icon-button" data-action="edit-message" data-id="${esc(m.id)}" aria-label="Edit message" title="Edit"><i data-lucide="pencil"></i></button><button class="icon-button" data-action="delete-message" data-id="${esc(m.id)}" aria-label="Delete message" title="Delete"><i data-lucide="trash-2"></i></button>` : `<button class="icon-button" data-action="report" data-id="${esc(m.id)}" aria-label="Report message" title="Report"><i data-lucide="flag"></i></button>`}</div>` : ""}
     <div class="message-reactions" id="reactions-${esc(m.id)}"></div></div></article>`;
     })
     .join("");
@@ -489,6 +514,10 @@ function attachmentHTML(a) {
   if (!url) return "";
   if (a.type.startsWith("image/"))
     return `<button class="attachment-image" data-action="lightbox" data-url="${esc(url)}" data-name="${esc(a.name)}" aria-label="Open image: ${esc(a.name)}"><img src="${esc(url)}" alt="${esc(a.name)}" loading="lazy" decoding="async" width="400" height="260"></button>`;
+  if (a.type.startsWith("audio/"))
+    return `<div class="attachment-audio${/^voice/i.test(a.name) ? " voice" : ""}"><span class="audio-icon"><i data-lucide="${/^voice/i.test(a.name) ? "mic" : "audio-lines"}"></i></span><div><strong>${esc(/^voice/i.test(a.name) ? "Voice message" : a.name)}</strong><audio controls preload="metadata" src="${esc(url)}"></audio></div></div>`;
+  if (/^video\/(mp4|webm|quicktime)$/.test(a.type))
+    return `<div class="attachment-video"><video controls playsinline preload="metadata" src="${esc(url)}" aria-label="${esc(a.name)}"></video></div>`;
   return `<a class="attachment-file" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><i data-lucide="file"></i><div>${esc(a.name)}<small>${formatSize(a.size)} · Open file</small></div><i data-lucide="arrow-up-right"></i></a>`;
 }
 function formatSize(n) {
@@ -497,8 +526,24 @@ function formatSize(n) {
     : `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 let typingExpiry;
+function renderPresenceStack() {
+  const stack = $("#presence-stack");
+  if (!stack) return;
+  const here = state.members.filter(
+    (m) =>
+      navigator.onLine &&
+      Date.now() - m.lastSeen < 90000 &&
+      m.availability !== "invisible",
+  );
+  stack.classList.toggle("hidden", !here.length);
+  stack.innerHTML = `<span class="stack-faces">${here
+    .slice(0, 4)
+    .map((m) => avatar(m))
+    .join("")}</span><span class="stack-label"><strong>${here.length}</strong> here now</span>`;
+}
 function renderMembers() {
   $("#member-count").textContent = String(state.members.length);
+  renderPresenceStack();
   $("#members-list").innerHTML = state.members.length
     ? state.members
         .map((m) => {
@@ -642,9 +687,13 @@ function renderReaction(id) {
   const data = reactionCache.get(`${state.roomId}:${state.channel}:${id}`),
     target = $(`#reactions-${CSS.escape(id)}`);
   if (!target || !data) return;
-  target.innerHTML = data.count
-    ? `<button class="reaction-button ${data.selected ? "selected" : ""}" data-action="react" data-id="${esc(id)}" aria-label="${data.selected ? "Remove" : "Add"} like" aria-pressed="${data.selected}"><i data-lucide="heart"></i>${data.count}</button>`
-    : "";
+  target.innerHTML = Object.entries(data.kinds || {})
+    .filter(([kind, count]) => count && REACTIONS[kind])
+    .map(
+      ([kind, count]) =>
+        `<button class="reaction-button ${data.mine === kind ? "selected" : ""}" data-action="react" data-id="${esc(id)}" data-kind="${kind}" aria-label="${data.mine === kind ? "Remove" : "Add"} ${kind} reaction" aria-pressed="${data.mine === kind}"><span class="reaction-emoji">${REACTIONS[kind]}</span>${count}</button>`,
+    )
+    .join("");
 }
 function subscribeReactions() {
   if (!navigator.onLine) return;
@@ -667,10 +716,14 @@ function subscribeReactions() {
       onSnapshot(
         collection(db, messagePath(m.id), "reactions"),
         (snap) => {
-          reactionCache.set(key, {
-            count: snap.size,
-            selected: snap.docs.some((d) => d.id === state.user?.uid),
-          });
+          const kinds = {};
+          let mine = null;
+          for (const d of snap.docs) {
+            const kind = REACTIONS[d.data().kind] ? d.data().kind : "heart";
+            kinds[kind] = (kinds[kind] || 0) + 1;
+            if (d.id === state.user?.uid) mine = kind;
+          }
+          reactionCache.set(key, { kinds, mine });
           if (key === `${state.roomId}:${state.channel}:${m.id}`) {
             renderReaction(m.id);
             iconsNow();
@@ -897,6 +950,84 @@ async function compressImage(file) {
     return file;
   }
 }
+// Voice messages: record with the microphone, attach as an audio file.
+let recorder = null,
+  recordTimer = null;
+async function toggleVoiceRecording() {
+  if (!ensureUser()) return;
+  if (recorder) return recorder.stop();
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+    return toast("Voice messages aren’t supported in this browser.");
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    return toast("Allow microphone access to record a voice message.");
+  }
+  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find(
+    (t) => MediaRecorder.isTypeSupported?.(t),
+  );
+  const chunks = [];
+  recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
+  const started = Date.now();
+  const button = $('[data-action="voice-note"]');
+  const tip = $("#draft-indicator");
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    clearInterval(recordTimer);
+    stream.getTracks().forEach((t) => t.stop());
+    const baseType = (recorder.mimeType || type || "audio/webm").split(";")[0];
+    recorder = null;
+    button?.classList.remove("recording");
+    button?.setAttribute("aria-pressed", "false");
+    if (tip) tip.textContent = "A little thought goes a long way.";
+    const blob = new Blob(chunks, { type: baseType });
+    if (Date.now() - started < 700 || !blob.size)
+      return toast("That was a little short. Hold on a moment longer.");
+    const ext = baseType.includes("mp4") ? "m4a" : "webm";
+    addFiles([new File([blob], `Voice message.${ext}`, { type: baseType })]);
+  };
+  recorder.start(250);
+  button?.classList.add("recording");
+  button?.setAttribute("aria-pressed", "true");
+  const tick = () => {
+    const secs = Math.floor((Date.now() - started) / 1000);
+    if (tip)
+      tip.textContent = `Recording ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")} · tap the mic to stop`;
+    if (secs >= 180) recorder?.stop();
+  };
+  tick();
+  recordTimer = setInterval(tick, 500);
+}
+const EMOJI = "😀 😂 🥹 😍 🥰 😎 🤔 😮 😴 🥺 😭 😤 👍 👏 🙌 🙏 💪 👀 🔥 ✨ 💯 ❤️ 🧡 🤍 🎉 🎶 ☕ 🍕 🌙 ☀️ 🌊 🚀".split(" ");
+function toggleEmojiPicker() {
+  const existing = $(".emoji-picker");
+  if (existing) return existing.remove();
+  const picker = document.createElement("div");
+  picker.className = "emoji-picker";
+  picker.setAttribute("role", "menu");
+  picker.innerHTML = EMOJI.map(
+    (e, i) =>
+      `<button type="button" role="menuitem" data-action="insert-emoji" data-emoji="${e}" style="--i:${i}" aria-label="Insert ${e}">${e}</button>`,
+  ).join("");
+  document.body.append(picker);
+  const box = $('[data-action="emoji"]').getBoundingClientRect();
+  picker.style.left = `${Math.max(8, Math.min(box.left - 8, innerWidth - picker.offsetWidth - 8))}px`;
+  picker.style.bottom = `${innerHeight - box.top + 10}px`;
+  picker.querySelector("button")?.focus();
+}
+function insertEmoji(emoji) {
+  const input = $("#message-input");
+  const start = input.selectionStart ?? input.value.length,
+    end = input.selectionEnd ?? start;
+  input.setRangeText(emoji, start, end, "end");
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.focus();
+}
+document.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest?.(".emoji-picker, [data-action='emoji']"))
+    $(".emoji-picker")?.remove();
+});
 async function addFiles(files) {
   if (!ensureUser()) return;
   const target = `${state.user.uid}:${state.roomId}:${state.channel}`;
@@ -915,7 +1046,7 @@ async function addFiles(files) {
     }
     const allowed =
       /^(image\/(jpeg|png|webp|gif|avif|heic|heif)|video\/(mp4|webm|quicktime)|audio\/[\w.+-]+|application\/(pdf|zip)|text\/plain)$/;
-    if (!allowed.test(original.type)) {
+    if (!allowed.test(original.type.split(";")[0])) {
       toast("Use a photo, video, audio file, PDF, text file, or ZIP.");
       continue;
     }
@@ -1167,12 +1298,51 @@ function showPerson(id) {
   };
   return showPublicProfile(id, person);
 }
-async function react(id) {
+function openReactionMenu(button, id) {
+  closeReactionMenu();
+  const menu = document.createElement("div");
+  menu.className = "reaction-menu";
+  menu.setAttribute("role", "menu");
+  menu.innerHTML = Object.entries(REACTIONS)
+    .map(
+      ([kind, emoji], i) =>
+        `<button role="menuitem" data-action="react" data-id="${esc(id)}" data-kind="${kind}" aria-label="React with ${kind}" style="--i:${i}">${emoji}</button>`,
+    )
+    .join("");
+  document.body.append(menu);
+  const box = button.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(box.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${Math.max(8, box.top - menu.offsetHeight - 8)}px`;
+  menu.querySelector("button")?.focus();
+}
+function closeReactionMenu() {
+  document.querySelectorAll(".reaction-menu").forEach((menu) => menu.remove());
+}
+document.addEventListener("pointerdown", (event) => {
+  if (!event.target.closest?.(".reaction-menu, [data-action='react-menu']"))
+    closeReactionMenu();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeReactionMenu();
+});
+for (const type of ["resize", "scroll"])
+  window.addEventListener(
+    type,
+    () => {
+      closeReactionMenu();
+      document.querySelector(".emoji-picker")?.remove();
+    },
+    { capture: true, passive: true },
+  );
+async function react(id, kind = "heart") {
   if (!ensureUser()) return;
+  closeReactionMenu();
+  if (!REACTIONS[kind]) kind = "heart";
   try {
     const path = `${messagePath(id)}/reactions/${state.user.uid}`;
     const existing = await getDoc(doc(db, path));
-    await write(path, { kind: "heart" }, { remove: existing.exists() });
+    const same = existing.exists() && existing.data().kind === kind;
+    await write(path, same ? null : { kind }, { remove: same });
   } catch (e) {
     showError(e);
   }
@@ -1530,7 +1700,15 @@ async function action(name, button) {
       renderReply();
       return;
     case "react":
-      return react(id);
+      return react(id, button.dataset.kind);
+    case "voice-note":
+      return toggleVoiceRecording();
+    case "emoji":
+      return toggleEmojiPicker();
+    case "insert-emoji":
+      return insertEmoji(button.dataset.emoji);
+    case "react-menu":
+      return openReactionMenu(button, id);
     case "save-message":
       return saveMessage(id);
     case "unsave":

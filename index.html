@@ -31,6 +31,10 @@
       href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap"
       rel="stylesheet"
     />
+    <link
+      href="https://api.fontshare.com/v2/css?f[]=gambetta@400,500,401&display=swap"
+      rel="stylesheet"
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -39,6 +43,7 @@
     />
     <link rel="stylesheet" href="./src/styles.css" />
     <link rel="stylesheet" href="./src/copper.css" />
+    <link rel="stylesheet" href="./src/ember.css" />
   </head>
   <body>
     <a class="skip-link" href="#chat-content">Skip to conversation</a>
@@ -299,6 +304,12 @@
               </button>
               <div class="tool-divider"></div>
               <button
+                class="avatar-stack hidden"
+                id="presence-stack"
+                data-action="members"
+                aria-label="People here now"
+              ></button>
+              <button
                 class="icon-button"
                 data-action="members"
                 title="People and details"
@@ -456,6 +467,26 @@
                     aria-label="Share an image"
                   >
                     <i data-lucide="image"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-button"
+                    data-action="emoji"
+                    title="Add an emoji"
+                    aria-label="Add an emoji"
+                    aria-haspopup="true"
+                  >
+                    <i data-lucide="smile"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="icon-button voice-button"
+                    data-action="voice-note"
+                    title="Record a voice message"
+                    aria-label="Record a voice message"
+                    aria-pressed="false"
+                  >
+                    <i data-lucide="mic"></i>
                   </button>
                   <button
                     type="button"

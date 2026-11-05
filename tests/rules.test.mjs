@@ -231,6 +231,19 @@ test("custom profiles are additive, bounded, safe and owner-writable", async () 
     effect: "aurora",
   };
   await assertSucceeds(setDoc(doc(db, "ardyUsers/bob"), rich));
+  await assertSucceeds(
+    setDoc(doc(db, "ardyUsers/bob"), {
+      ...rich,
+      banner: "sunset",
+      frame: "copper",
+      nameStyle: "italic",
+      effect: "embers",
+      badge: "Night owl",
+      cardStyle: "outline",
+      nowPlaying: "Nils Frahm — Says",
+      timeZone: "Europe/Dublin",
+    }),
+  );
   for (const invalid of [
     { role: "admin" },
     { email: "private@example.com" },
@@ -242,6 +255,11 @@ test("custom profiles are additive, bounded, safe and owner-writable", async () 
     { interests: Array(7).fill("Music") },
     { interests: ["x".repeat(25)] },
     { interests: [42] },
+    { badge: "b".repeat(21) },
+    { cardStyle: "neon" },
+    { nowPlaying: "n".repeat(61) },
+    { timeZone: "Europe/Dublin<script>" },
+    { effect: "confetti" },
     { effect: "script" },
   ])
     await assertFails(
@@ -324,6 +342,12 @@ test("reactions are scoped to the reacting user", async () => {
       { kind: "heart" },
     ),
   );
+  const mine = doc(
+    db,
+    "ardyRooms/lounge/channels/general/messages/welcome/reactions/bob",
+  );
+  await assertSucceeds(setDoc(mine, { kind: "fire" }));
+  await assertFails(setDoc(mine, { kind: "poop" }));
   await assertFails(
     setDoc(
       doc(

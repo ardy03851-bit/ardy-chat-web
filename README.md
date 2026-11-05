@@ -7,6 +7,18 @@ A human-to-human chat app with a copper-and-ink interface. Built as a static `in
 
 The interface is published independently of Firebase activation. Check the production setup below before inviting people: the client configuration alone does not activate Google OAuth, live messages, or uploads.
 
+
+## What's new
+
+- **More profile customisation:** 10 banners (new: Dusk, Aurora, Noir, Sunset), Copper metal and Live pulse avatar frames, Copper italic and Metallic name styles, Spotlight / Shimmer / Embers / Film grain effects, Glass / Solid / Outline card finishes, a profile badge pill, Now playing, optional local time, and a Profile strength checklist.
+- **Emoji reactions:** ❤️ 🔥 😂 😮 🥺 👏 (one per person, tap again to remove).
+- **Voice messages:** tap the mic in the composer to record (up to 3 minutes).
+- **Inline audio and video players** for attachments.
+- **Emoji picker** in the composer and a **"here now" avatar stack** in the chat header.
+- New look: animated ember glow, rim light, film grain, copper pill buttons and segmented controls (see DESIGN.md).
+
+These need the updated `firestore.rules` published.
+
 ## New in version 1.1
 
 - **Profile studio:** live previews, uploaded avatars and banners, six gradient banners, custom accent colors, circular or soft-square avatars, three frames, editorial or sans-serif names, and an optional slow-light effect.
