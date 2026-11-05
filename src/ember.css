@@ -2041,3 +2041,77 @@ dialog::backdrop {
 .message-meta .role-badges {
   margin-left: -6px;
 }
+
+/* Device notifications */
+.push-status {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgb(232 161 126 / 0.18);
+  background: linear-gradient(135deg, rgb(232 161 126 / 0.08), transparent);
+  margin-bottom: 16px;
+}
+.push-status svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: #e8a17e;
+}
+.push-status div {
+  display: grid;
+  gap: 4px;
+}
+.push-status span {
+  color: #b9a89a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.push-status.on {
+  border-color: rgb(232 161 126 / 0.4);
+  box-shadow: 0 0 40px -18px rgb(232 161 126 / 0.7);
+}
+.push-steps {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding-left: 20px;
+  color: #c9b8aa;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.push-steps strong {
+  color: #f4e9df;
+}
+.push-steps a {
+  color: #f3c3a0;
+}
+.push-steps .primary-button {
+  margin-top: 8px;
+}
+.push-topic {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.push-topic code {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.35);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  color: #f3c3a0;
+  font-size: 13px;
+  word-break: break-all;
+  user-select: all;
+}
+.push-actions {
+  display: flex;
+  gap: 10px;
+  margin: 14px 0 8px;
+  flex-wrap: wrap;
+}

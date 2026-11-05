@@ -60,6 +60,21 @@ service cloud.firestore {
         (items.size() < 6 || shortString(items[5],24));
     }
     // Role badges are assigned from the Firebase console / Admin SDK only.
+    // Private push topics (ntfy.sh). Signed-in people can read a topic so
+    // their client can notify that person; only the owner can change it.
+    match /ardyPush/{userId} {
+      allow get: if signed();
+      allow list: if false;
+      allow delete: if signed() && userId == request.auth.uid;
+      allow create, update: if signed() && userId == request.auth.uid &&
+        request.resource.data.keys().hasOnly(['topic','mode','preview','updatedAt']) &&
+        request.resource.data.topic is string &&
+        request.resource.data.topic.matches('ardy-[A-Za-z0-9]{24}') &&
+        request.resource.data.mode in ['mentions','all'] &&
+        request.resource.data.preview is bool &&
+        request.resource.data.updatedAt is int &&
+        request.resource.data.updatedAt <= request.time.toMillis() + 300000;
+    }
     match /ardyRoles/{userId} {
       allow read: if signed();
       allow write: if false;

@@ -26,6 +26,20 @@ The interface is published independently of Firebase activation. Check the produ
 
 > Publish the updated `firestore.rules` before using polls, pins or moderation. Until then those actions are rejected.
 
+## iPad and phone notifications
+
+Real push notifications reach a locked iPad, iPhone, Android phone or computer, even when Ardy is closed, and still on the free Spark plan.
+
+How to turn them on: **Profile studio → App preferences → iPad and phone notifications → Set up**.
+
+1. Ardy creates a private code for you (stored in `ardyPush/{uid}`).
+2. On your iPad, open [ntfy.sh/app](https://ntfy.sh/app) in Safari, tap Share → **Add to Home Screen**, and open it from the home screen (iOS 16.4+). You can also use the ntfy app from the App Store or Google Play.
+3. In ntfy, tap **+**, paste your code and allow notifications. Then tap **Send a test notification** in Ardy.
+
+Choose between "Mentions and DMs" and "Every message", and whether message text appears on the lock screen. Tapping a notification opens Ardy in the right channel.
+
+Why ntfy: Apple and Google only accept push requests signed by a server, and the Spark plan has no server (Cloud Functions need Blaze). [ntfy.sh](https://ntfy.sh) is a free, open-source push relay that needs no account. When someone sends a message, their browser posts the notification to each recipient's private topic.
+
 ## Earlier updates
 
 - **Role badges** (owner, developer, moderator, supporter, early member, or your own) assigned from the Firebase console; see "Role badges" below.

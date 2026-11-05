@@ -599,3 +599,32 @@ test("moderators can remove others' messages only as a tombstone", async () => {
   );
   await assertSucceeds(updateDoc(doc(dave, `${base}/to-remove`), tomb("dave")));
 });
+
+test("push topics: owner-only writes with a strict shape", async () => {
+  const topic = "ardy-" + "a".repeat(24);
+  const good = {
+    topic,
+    mode: "mentions",
+    preview: true,
+    updatedAt: Date.now(),
+  };
+  const alice = env.authenticatedContext("alice").firestore();
+  const bob = env.authenticatedContext("bob").firestore();
+  const guest = env.unauthenticatedContext().firestore();
+  await assertSucceeds(setDoc(doc(alice, "ardyPush/alice"), good));
+  await assertSucceeds(getDoc(doc(bob, "ardyPush/alice")));
+  await assertFails(getDoc(doc(guest, "ardyPush/alice")));
+  await assertFails(getDocs(collection(bob, "ardyPush")));
+  await assertFails(setDoc(doc(bob, "ardyPush/alice"), good));
+  await assertFails(deleteDoc(doc(bob, "ardyPush/alice")));
+  await assertFails(
+    setDoc(doc(alice, "ardyPush/alice"), { ...good, topic: "public" }),
+  );
+  await assertFails(
+    setDoc(doc(alice, "ardyPush/alice"), { ...good, mode: "spam" }),
+  );
+  await assertFails(
+    setDoc(doc(alice, "ardyPush/alice"), { ...good, extra: 1 }),
+  );
+  await assertSucceeds(deleteDoc(doc(alice, "ardyPush/alice")));
+});

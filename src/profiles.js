@@ -229,6 +229,7 @@ function preferencesForm() {
       .join(
         "",
       )}</div><p class="field-hint">${typeof Notification === "undefined" ? "This browser doesn’t support notifications." : Notification.permission === "denied" ? "Notifications are blocked for this site in your browser settings." : "Shown while Ardy is open in another tab or window. Do not disturb silences them."}</p></div>
+    <div class="setting-row"><div><strong>iPad and phone notifications</strong><span>Real push alerts on any device, even when it’s locked and Ardy is closed.</span></div><button type="button" class="secondary-button" data-action="push-setup"><i data-lucide="smartphone"></i> Set up</button></div>
     ${toggle("sounds", "Soft sounds", "A gentle chime for new messages and a brighter one for mentions.")}
     ${toggle("celebrate", "Celebrations", "Confetti for congrats, birthdays and 🎉.")}
     <div class="studio-rule"></div><h3 class="small-heading">Conversation</h3>

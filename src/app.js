@@ -74,6 +74,9 @@ import {
   Youtube,
   Quote,
   Eye,
+  Smartphone,
+  Send,
+  RefreshCw,
 } from "lucide";
 import {
   doc,
@@ -142,6 +145,15 @@ import {
   showPublicProfile,
 } from "./profiles.js";
 import {
+  getPush,
+  savePush,
+  newTopic,
+  validPush,
+  sendTest,
+  fanOut,
+  PUSH_SERVER,
+} from "./push.js";
+import {
   loadPreferences,
   getPreferences,
   onPreferences,
@@ -150,6 +162,9 @@ import {
 
 const $ = (selector) => document.querySelector(selector);
 const icons = {
+  Smartphone,
+  Send,
+  RefreshCw,
   Pin,
   PinOff,
   Vote,
@@ -1084,26 +1099,35 @@ function handleIncoming(m, channel) {
   ) {
     const roomId = state.roomId;
     try {
-      const n = new Notification(
-        `${m.senderName}${state.room?.type === "dm" ? "" : " in #" + channel}`,
-        {
-          body: m.poll
-            ? `📊 ${m.poll.question}`
-            : (m.text || "Sent an attachment")
-                .replace(/^\/me /, m.senderName + " ")
-                .slice(0, 160),
-          icon:
-            safeURL(m.senderPhoto, { image: true }) ||
-            `${import.meta.env.BASE_URL}icons/icon-192.png`,
-          tag: m.id,
-        },
-      );
-      n.onclick = () => {
-        window.focus();
-        n.close();
-        if (state.roomId !== roomId || state.channel !== channel)
-          openRoom(roomId, channel);
+      const title = `${m.senderName}${state.room?.type === "dm" ? "" : " in #" + channel}`;
+      const options = {
+        body: m.poll
+          ? `📊 ${m.poll.question}`
+          : (m.text || "Sent an attachment")
+              .replace(/^\/me /, m.senderName + " ")
+              .slice(0, 160),
+        icon:
+          safeURL(m.senderPhoto, { image: true }) ||
+          `${import.meta.env.BASE_URL}icons/icon-192.png`,
+        tag: m.id,
+        data: { roomId, channel },
       };
+      let n = null;
+      try {
+        n = new Notification(title, options);
+      } catch {
+        // iPad / iPhone home screen apps only allow notifications through the service worker.
+        navigator.serviceWorker?.ready
+          .then((reg) => reg.showNotification(title, options))
+          .catch(() => {});
+      }
+      if (n)
+        n.onclick = () => {
+          window.focus();
+          n.close();
+          if (state.roomId !== roomId || state.channel !== channel)
+            openRoom(roomId, channel);
+        };
     } catch {}
   }
   if (
@@ -1435,6 +1459,7 @@ async function sendMessage(event, extra = null) {
       ...(poll ? { poll } : {}),
     };
     await write(`ardyRooms/${roomId}/channels/${channel}/messages/${id}`, data);
+    pushOthers(roomId, channel, data);
     if (getPreferences().celebrate && CELEBRATE.test(text)) confetti();
     const key = draftPath(userId, roomId, channel);
     if (
@@ -2077,10 +2102,80 @@ async function sendPoll(poll) {
         poll,
       },
     );
+    pushOthers(state.roomId, state.channel, {
+      senderId: state.user.uid,
+      senderName: state.profile.name,
+      text: "",
+      poll,
+    });
     $("#modal").close();
   } catch (e) {
     showError(e);
   }
+}
+// ---------- Push to iPad / phone (ntfy.sh relay, see push.js) ----------
+function pushOthers(roomId, channel, data) {
+  const room = state.roomId === roomId ? state.room : null;
+  const members = state.roomId === roomId ? state.members : [];
+  const lower = String(data.text || "").toLowerCase();
+  const mentioned = members
+    .filter((m) => m.name && lower.includes("@" + m.name.toLowerCase()))
+    .map((m) => m.id || m.uid);
+  fanOut({
+    room,
+    roomId,
+    channel,
+    members,
+    senderId: data.senderId,
+    senderName: data.senderName,
+    text: data.text,
+    poll: data.poll,
+    hasAttachments: Boolean(data.attachments?.length),
+    mentioned,
+  });
+}
+const isIOS = () =>
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+async function pushSetup() {
+  if (!ensureUser()) return;
+  const push = await getPush(state.user.uid, { fresh: true });
+  const on = validPush(push);
+  const link = on ? `${PUSH_SERVER}/${push.topic}` : "";
+  const ios = isIOS();
+  modal(
+    "Notifications on your iPad and phone",
+    on
+      ? `<div class="push-status on"><i data-lucide="bell-ring"></i><div><strong>Ardy can reach this account anywhere</strong><span>Even when your iPad is locked or Ardy is closed.</span></div></div>
+<ol class="push-steps">
+  <li><strong>Get the free ntfy app.</strong> ${ios ? "On iPad or iPhone, open" : "Open"} <a href="${PUSH_SERVER}/app" target="_blank" rel="noopener">ntfy.sh/app</a> in Safari, tap Share, then <b>Add to Home Screen</b>, and open it from your home screen. Or install ntfy from the App Store or Google Play.</li>
+  <li><strong>Subscribe to your private code.</strong> In ntfy, tap <b>+</b> / Subscribe and paste this code. Allow notifications when asked.
+    <div class="push-topic"><code>${esc(push.topic)}</code><button type="button" class="secondary-button" data-action="push-copy" data-value="${esc(push.topic)}"><i data-lucide="copy"></i> Copy</button></div>
+  </li>
+  <li><strong>Check it works.</strong> <button type="button" class="primary-button" data-action="push-test"><i data-lucide="send"></i> Send a test notification</button></li>
+</ol>
+<div class="form-field"><label>Send me</label><div class="segmented" role="radiogroup" aria-label="Which messages">${[
+          ["mentions", "Mentions and DMs"],
+          ["all", "Every message"],
+        ]
+          .map(
+            ([v, l]) =>
+              `<button type="button" role="radio" aria-checked="${push.mode === v}" class="${push.mode === v ? "active" : ""}" data-action="push-mode" data-value="${v}">${l}</button>`,
+          )
+          .join("")}</div></div>
+<div class="setting-row"><div><strong>Show message text</strong><span>Off shows “You have a new message” on the lock screen instead.</span></div><button type="button" class="switch" role="switch" aria-checked="${Boolean(push.preview)}" aria-label="Show message text" data-action="push-preview"></button></div>
+<p class="modal-hint">Your code is private, like a password for your notifications. Anyone who has it could send you alerts, so tap “New code” if you ever shared it by mistake. Delivered for free by the open-source <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy.sh</a>.</p>
+<div class="push-actions"><button type="button" class="secondary-button" data-action="push-rotate"><i data-lucide="refresh-cw"></i> New code</button><button type="button" class="danger-button" data-action="push-off">Turn off</button></div>
+<a class="text-button" href="${esc(link)}" target="_blank" rel="noopener">Open my code in ntfy</a>`
+      : `<div class="push-status"><i data-lucide="smartphone"></i><div><strong>Get Ardy messages on any device</strong><span>iPad, iPhone, Android, Mac or Windows, even when the device is locked and Ardy is closed. Free, and no extra account needed.</span></div></div>
+<p>Ardy makes you a private code. You add that code to the free ntfy app (or its home screen web app on iPad), and new mentions and DMs pop up right away.</p>
+<button type="button" class="primary-button full-width" data-action="push-enable"><i data-lucide="bell-ring"></i> Turn on device notifications</button>`,
+  );
+}
+async function updatePush(changes) {
+  const current = await getPush(state.user.uid, { fresh: true });
+  await savePush({ ...current, ...changes });
+  await pushSetup();
 }
 // ---------- Pins ----------
 async function pinMessage(id) {
@@ -2402,6 +2497,39 @@ async function action(name, button) {
   switch (name) {
     case "login":
       return state.user ? $("#message-input").focus() : openLogin();
+    case "push-setup":
+      return pushSetup();
+    case "push-enable":
+      if (!ensureUser()) return;
+      await savePush({ topic: newTopic(), mode: "mentions", preview: true });
+      return pushSetup();
+    case "push-rotate":
+      await updatePush({ topic: newTopic() });
+      return toast("New private code made. Subscribe to it in ntfy again.");
+    case "push-off":
+      await savePush(null);
+      await pushSetup();
+      return toast("Device notifications are off.");
+    case "push-mode":
+      return updatePush({ mode: button.dataset.value });
+    case "push-preview": {
+      const current = await getPush(state.user.uid);
+      return updatePush({ preview: !current?.preview });
+    }
+    case "push-copy":
+      return copy(button.dataset.value);
+    case "push-test": {
+      const current = await getPush(state.user.uid);
+      if (!validPush(current)) return pushSetup();
+      button.disabled = true;
+      const ok = await sendTest(current.topic).catch(() => false);
+      button.disabled = false;
+      return toast(
+        ok
+          ? "Test sent. It should appear on your device in a few seconds."
+          : "Couldn’t reach the notification service. Try again in a moment.",
+      );
+    }
     case "google-login":
       return signIn();
     case "close-modal":
@@ -3231,7 +3359,21 @@ onAuthStateChanged(auth, async (user) => {
     }
     const code = new URLSearchParams(location.search).get("invite");
     if (code && navigator.onLine) await joinSpace(null, code);
-    const profileId = new URLSearchParams(location.search).get("profile");
+    const params = new URLSearchParams(location.search);
+    const linkRoom = params.get("room");
+    if (linkRoom && /^[\w-]{1,128}$/.test(linkRoom)) {
+      const linkChannel = [
+        "general",
+        "introductions",
+        "showcase",
+        "off-topic",
+      ].includes(params.get("channel"))
+        ? params.get("channel")
+        : "general";
+      history.replaceState(null, "", location.pathname);
+      await openRoom(linkRoom, linkChannel).catch(() => {});
+    }
+    const profileId = params.get("profile");
     if (profileId && /^[\w-]{1,128}$/.test(profileId))
       await showPerson(profileId);
   } catch (error) {
