@@ -68,11 +68,10 @@ import {
   orderBy,
   limit,
 } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { uploadMedia, deleteMedia, installMediaFallback } from "./media.js";
 import {
   auth,
   db,
-  storage,
   login,
   onAuthStateChanged,
   signOut,
@@ -257,6 +256,7 @@ function avatar(profile, className = "avatar") {
   });
   return `<span class="${className}">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(profile.name || profile.senderName))}</span>`;
 }
+installMediaFallback(document);
 document.addEventListener(
   "error",
   (event) => {
@@ -281,14 +281,7 @@ function errorText(error) {
   if (code.includes("popup-closed") || code.includes("cancelled-popup"))
     return "Sign-in was cancelled. You can try again whenever you’re ready.";
   if (code.includes("permission-denied") || code === "PERMISSION_DENIED")
-    return "Firebase denied this request. The project owner needs to publish the included Firestore and Storage rules before live chat can be used.";
-  if (code.includes("storage/unauthorized"))
-    return "Upload access is not configured. The project owner needs to publish storage.rules.";
-  if (
-    code.includes("storage/unknown") ||
-    code.includes("storage/bucket-not-found")
-  )
-    return "Firebase Storage is not available yet. The project owner needs to enable the configured Storage bucket.";
+    return "Firebase denied this request. The project owner needs to publish the included Firestore rules before live chat can be used.";
   if (code.includes("network") || error?.name === "AbortError")
     return "The connection was interrupted. Nothing was queued to send; check your connection and try again.";
   return error?.message || "That didn’t go through. Please try again.";
@@ -801,13 +794,10 @@ async function sendMessage(event) {
       if (auth.currentUser?.uid !== userId)
         throw new Error("Your account changed. The message was not sent.");
       const path = `ardy/${roomId}/${userId}/${id}/${uid()}-${item.file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100)}`;
-      const storageRef = ref(storage, path);
-      await uploadBytes(storageRef, item.file, {
-        contentType: item.file.type || "application/octet-stream",
-      });
+      const media = await uploadMedia(item.file);
       attachments.push({
         path,
-        url: await getDownloadURL(storageRef),
+        url: media.url,
         name: item.file.name,
         type: item.file.type || "application/octet-stream",
         size: item.file.size,
@@ -1551,15 +1541,21 @@ async function action(name, button) {
       return editMessage(id);
     case "delete-message":
       return deleteMessage(id);
-    case "confirm-delete":
+    case "confirm-delete": {
       if (!ensureUser()) return;
+      const removed = state.messages.find((m) => m.id === id);
       await write(
         messagePath(id),
         { text: "", attachments: [], deleted: true, editedAt: Date.now() },
         { merge: true },
       );
       $("#modal").close();
+      // Free the attachment bytes too; failures leave only orphaned media.
+      if (removed?.senderId === state.user?.uid)
+        for (const a of removed.attachments || [])
+          deleteMedia(a.url).catch(() => {});
       return;
+    }
     case "lightbox":
       return modal(
         button.dataset.name,

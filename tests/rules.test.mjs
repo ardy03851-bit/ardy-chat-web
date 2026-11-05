@@ -16,7 +16,7 @@ import {
   query,
   where,
 } from "firebase/firestore";
-import { ref, uploadBytes } from "firebase/storage";
+import { Bytes } from "firebase/firestore";
 
 let env;
 const profile = (uid) => ({ uid, name: uid, photoURL: "", bio: "" });
@@ -54,11 +54,6 @@ before(async () => {
       host: "127.0.0.1",
       port: 8080,
       rules: readFileSync("firestore.rules", "utf8"),
-    },
-    storage: {
-      host: "127.0.0.1",
-      port: 9199,
-      rules: readFileSync("storage.rules", "utf8"),
     },
   });
   await env.clearFirestore();
@@ -339,78 +334,80 @@ test("reactions are scoped to the reacting user", async () => {
     ),
   );
 });
-test("attachments require membership, ownership, safe types and size", async () => {
-  const bob = env.authenticatedContext("bob").storage(),
-    eve = env.authenticatedContext("eve").storage();
-  await assertSucceeds(
-    uploadBytes(
-      ref(bob, "ardy/lounge/bob/test/photo.png"),
-      new Uint8Array([1, 2, 3]),
-      { contentType: "image/png" },
-    ),
-  );
-  await assertFails(
-    uploadBytes(
-      ref(bob, "ardy/lounge/alice/test/photo.png"),
-      new Uint8Array([1, 2, 3]),
-      { contentType: "image/png" },
-    ),
-  );
-  await assertFails(
-    uploadBytes(
-      ref(bob, "ardy/lounge/bob/test/script.html"),
-      new Uint8Array([1, 2, 3]),
-      { contentType: "text/html" },
-    ),
-  );
-  await assertFails(
-    uploadBytes(
-      ref(eve, "ardy/private/eve/test/photo.png"),
-      new Uint8Array([1, 2, 3]),
-      { contentType: "image/png" },
-    ),
-  );
+const MEDIA = "0123456789abcdef0123456789ABCDEF";
+const mediaMeta = (uid, extra = {}) => ({
+  ownerId: uid,
+  type: "image/gif",
+  name: "party.gif",
+  size: 3,
+  chunks: 1,
+  createdAt: Date.now(),
+  ...extra,
 });
-test("profile images require authentication, ownership, image MIME and size limits", async () => {
-  const bob = env.authenticatedContext("bob").storage(),
-    alice = env.authenticatedContext("alice").storage(),
-    guest = env.unauthenticatedContext().storage();
-  const bytes = new Uint8Array([1, 2, 3]);
-  await assertSucceeds(
-    uploadBytes(ref(bob, "ardy-profiles/bob/avatar/photo.webp"), bytes, {
-      contentType: "image/webp",
-    }),
+const chunk = (n = 3) => ({ data: Bytes.fromUint8Array(new Uint8Array(n)) });
+test("free-plan media: owners create chunked files; safe types and sizes only", async () => {
+  const bob = env.authenticatedContext("bob").firestore(),
+    alice = env.authenticatedContext("alice").firestore(),
+    guest = env.unauthenticatedContext().firestore();
+  await assertSucceeds(setDoc(doc(bob, `ardyMedia/${MEDIA}`), mediaMeta("bob")));
+  await assertSucceeds(setDoc(doc(bob, `ardyMedia/${MEDIA}/chunks/0`), chunk()));
+  // Only declared chunk indexes, only the owner, never overwritten.
+  await assertFails(setDoc(doc(bob, `ardyMedia/${MEDIA}/chunks/1`), chunk()));
+  await assertFails(setDoc(doc(alice, `ardyMedia/${MEDIA}/chunks/0`), chunk()));
+  await assertFails(setDoc(doc(bob, `ardyMedia/${MEDIA}/chunks/0`), chunk(4)));
+  await assertFails(setDoc(doc(bob, `ardyMedia/${MEDIA}`), mediaMeta("bob", { size: 9 })));
+  await assertFails(
+    setDoc(doc(bob, `ardyMedia/${MEDIA}/chunks/0x`), { data: "not-bytes" }),
   );
-  await assertSucceeds(
-    uploadBytes(ref(bob, "ardy-profiles/bob/banner/photo.webp"), bytes, {
-      contentType: "image/webp",
-    }),
+  // Anyone with the exact link can read; nobody can list.
+  await assertSucceeds(getDoc(doc(guest, `ardyMedia/${MEDIA}`)));
+  await assertSucceeds(getDoc(doc(guest, `ardyMedia/${MEDIA}/chunks/0`)));
+  await assertFails(getDocs(collection(guest, "ardyMedia")));
+  await assertFails(getDocs(collection(alice, `ardyMedia/${MEDIA}/chunks`)));
+  const other = "x".repeat(32);
+  await assertFails(setDoc(doc(guest, `ardyMedia/${other}`), mediaMeta("bob")));
+  await assertFails(setDoc(doc(alice, `ardyMedia/${other}`), mediaMeta("bob")));
+  await assertFails(
+    setDoc(doc(bob, `ardyMedia/${other}`), mediaMeta("bob", { type: "text/html" })),
   );
   await assertFails(
-    uploadBytes(ref(alice, "ardy-profiles/bob/avatar/other.webp"), bytes, {
-      contentType: "image/webp",
-    }),
+    setDoc(doc(bob, `ardyMedia/${other}`), mediaMeta("bob", { type: "image/svg+xml" })),
   );
   await assertFails(
-    uploadBytes(ref(guest, "ardy-profiles/bob/avatar/guest.webp"), bytes, {
-      contentType: "image/webp",
-    }),
-  );
-  await assertFails(
-    uploadBytes(ref(bob, "ardy-profiles/bob/avatar/script.svg"), bytes, {
-      contentType: "image/svg+xml",
-    }),
-  );
-  await assertFails(
-    uploadBytes(ref(bob, "ardy-profiles/bob/admin/photo.webp"), bytes, {
-      contentType: "image/webp",
-    }),
-  );
-  await assertFails(
-    uploadBytes(
-      ref(bob, "ardy-profiles/bob/banner/huge.webp"),
-      new Uint8Array(5 * 1024 * 1024 + 1),
-      { contentType: "image/webp" },
+    setDoc(
+      doc(bob, `ardyMedia/${other}`),
+      mediaMeta("bob", { size: 10 * 1024 * 1024 + 1, chunks: 11 }),
     ),
+  );
+  await assertFails(setDoc(doc(bob, `ardyMedia/${other}`), mediaMeta("bob", { chunks: 12 })));
+  await assertFails(setDoc(doc(bob, "ardyMedia/short"), mediaMeta("bob")));
+  // Owners can free their media; others cannot.
+  await assertFails(deleteDoc(doc(alice, `ardyMedia/${MEDIA}/chunks/0`)));
+  await assertFails(deleteDoc(doc(alice, `ardyMedia/${MEDIA}`)));
+  await assertSucceeds(deleteDoc(doc(bob, `ardyMedia/${MEDIA}/chunks/0`)));
+  await assertSucceeds(deleteDoc(doc(bob, `ardyMedia/${MEDIA}`)));
+});
+test("messages accept Ardy media links but not arbitrary hosts", async () => {
+  const db = env.authenticatedContext("bob").firestore();
+  const attachment = (url) => ({
+    path: "ardy/lounge/bob/m1/party.gif",
+    url,
+    name: "party.gif",
+    type: "image/gif",
+    size: 1200,
+  });
+  await assertSucceeds(
+    setDoc(doc(db, "ardyRooms/lounge/channels/general/messages/media-ok"), {
+      ...message("bob", ""),
+      attachments: [
+        attachment(`https://ardy03851-bit.github.io/ardy-chat-web/ardy-media/${MEDIA}`),
+      ],
+    }),
+  );
+  await assertFails(
+    setDoc(doc(db, "ardyRooms/lounge/channels/general/messages/media-bad"), {
+      ...message("bob", ""),
+      attachments: [attachment(`https://evil.example/ardy-chat-web/ardy-media/${MEDIA}`)],
+    }),
   );
 });

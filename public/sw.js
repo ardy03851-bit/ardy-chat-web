@@ -10,6 +10,74 @@ const core = [
   "./icons/apple-touch-icon.png",
   "./assets/lounge-cover.webp",
 ];
+// Ardy media (photos, GIFs, files) is stored as Firestore chunks on the free
+// Spark plan. See src/media.js. Links look like <app>/ardy-media/<32 chars>.
+const MEDIA_PATH = /\/ardy-media\/([A-Za-z0-9]{32})$/;
+const MEDIA_HOST = "ardy03851-bit.github.io";
+const FIRESTORE =
+  "https://firestore.googleapis.com/v1/projects/ardy-chat/databases/(default)/documents/ardyMedia/";
+const API_KEY = "AIzaSyCe0SRnXJw5Fnjk57zSy2OOP1-XVjL2h24";
+const MEDIA_LIMIT = 80;
+function bytes(base64) {
+  const binary = atob(base64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+async function assembleMedia(id) {
+  const meta = await fetch(`${FIRESTORE}${id}?key=${API_KEY}`);
+  if (!meta.ok) return new Response("", { status: meta.status === 404 ? 404 : 502 });
+  const fields = (await meta.json()).fields || {};
+  const chunks = Number(fields.chunks?.integerValue || 0);
+  const parts = await Promise.all(
+    Array.from({ length: chunks }, async (_, i) => {
+      const response = await fetch(`${FIRESTORE}${id}/chunks/${i}?key=${API_KEY}`);
+      if (!response.ok) throw new Error("incomplete");
+      return bytes((await response.json()).fields?.data?.bytesValue || "");
+    }),
+  );
+  const type = fields.type?.stringValue || "application/octet-stream";
+  const name = (fields.name?.stringValue || "file").replace(/["\\\r\n]/g, "_");
+  const inline = /^(image|video|audio)\//.test(type) || type === "application/pdf" || type === "text/plain";
+  return new Response(new Blob(parts, { type }), {
+    status: 200,
+    headers: {
+      "Content-Type": type,
+      "Cache-Control": "private, max-age=31536000, immutable",
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${name}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Accept-Ranges": "bytes",
+    },
+  });
+}
+async function serveMedia(req, id) {
+  const cache = await caches.open(MEDIA);
+  const key = new Request(new URL(`./ardy-media/${id}`, ROOT).href);
+  let response = await cache.match(key);
+  if (!response) {
+    try {
+      response = await assembleMedia(id);
+    } catch {
+      return new Response("", { status: 503, statusText: "Media not available offline" });
+    }
+    if (!response.ok) return response;
+    const keys = await cache.keys();
+    if (keys.length >= MEDIA_LIMIT) await cache.delete(keys[0]);
+    await cache.put(key, response.clone());
+  }
+  // Safari plays video/audio only with byte-range support.
+  const range = req.headers.get("range")?.match(/bytes=(\d*)-(\d*)/);
+  if (!range) return response;
+  const blob = await response.blob();
+  const start = range[1] ? Number(range[1]) : Math.max(0, blob.size - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), blob.size - 1) : blob.size - 1;
+  if (start >= blob.size || start > end)
+    return new Response("", { status: 416, headers: { "Content-Range": `bytes */${blob.size}` } });
+  const headers = new Headers(response.headers);
+  headers.set("Content-Range", `bytes ${start}-${end}/${blob.size}`);
+  headers.set("Content-Length", String(end - start + 1));
+  return new Response(blob.slice(start, end + 1, blob.type), { status: 206, headers });
+}
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
@@ -43,6 +111,11 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  const media = url.pathname.match(MEDIA_PATH);
+  if (media && (url.origin === ROOT.origin || url.hostname === MEDIA_HOST)) {
+    event.respondWith(serveMedia(req, media[1]));
+    return;
+  }
   // Never cache auth, Firestore, or API responses in the service worker.
   if (url.origin === ROOT.origin && url.pathname.startsWith(ROOT.pathname)) {
     event.respondWith(

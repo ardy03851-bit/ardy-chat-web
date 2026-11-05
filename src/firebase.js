@@ -22,7 +22,6 @@ import {
   terminate,
   clearIndexedDbPersistence,
 } from "firebase/firestore";
-import { getStorage, connectStorageEmulator } from "firebase/storage";
 
 export const firebaseConfig = {
   apiKey: "AIzaSyCe0SRnXJw5Fnjk57zSy2OOP1-XVjL2h24",
@@ -62,7 +61,6 @@ export const db = previousApp
         ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
         : memoryLocalCache(),
     });
-export const storage = getStorage(app);
 // Production hosts can never select the emulators. The loopback exception lets
 // us test the exact built PWA, including offline boot, against local test data.
 export const emulator =
@@ -71,7 +69,6 @@ export const emulator =
 if (emulator && !previousApp) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
-  connectStorageEmulator(storage, "127.0.0.1", 9199);
 }
 export const login = () => {
   const provider = new GoogleAuthProvider();
@@ -80,8 +77,15 @@ export const login = () => {
 };
 export { onAuthStateChanged, signOut };
 
+// Raw binary for Firestore `bytes` fields, already base64-encoded.
+export class Base64Bytes {
+  constructor(base64) {
+    this.base64 = base64;
+  }
+}
 function encodeValue(value) {
   if (value === null) return { nullValue: null };
+  if (value instanceof Base64Bytes) return { bytesValue: value.base64 };
   if (typeof value === "string") return { stringValue: value };
   if (typeof value === "boolean") return { booleanValue: value };
   if (typeof value === "number")
@@ -103,7 +107,7 @@ function encodeValue(value) {
 export async function write(
   path,
   data,
-  { remove = false, merge = false } = {},
+  { remove = false, merge = false, timeout: limit = 12000 } = {},
 ) {
   if (!navigator.onLine)
     throw new Error(
@@ -125,7 +129,7 @@ export async function write(
         .join("&")
     : "";
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
+  const timeout = setTimeout(() => controller.abort(), limit);
   try {
     const response = await fetch(base + masks, {
       method: remove ? "DELETE" : "PATCH",

@@ -1,6 +1,6 @@
 import { doc, getDoc, getDocFromServer } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { auth, db, storage, write, cacheGet, cacheSet } from "./firebase.js";
+import { auth, db, write, cacheGet, cacheSet } from "./firebase.js";
+import { uploadMedia } from "./media.js";
 import {
   esc,
   safeURL,
@@ -257,6 +257,12 @@ async function optimizedPhoto(file, kind) {
     throw new Error("Choose a JPG, PNG, WebP, GIF or AVIF image.");
   if (file.size > 8 * 1024 * 1024)
     throw new Error("Choose an image smaller than 8 MB.");
+  // Keep GIFs animated: re-encoding through a canvas keeps only one frame.
+  if (file.type === "image/gif") {
+    if (file.size > 5 * 1024 * 1024)
+      throw new Error("Choose a GIF smaller than 5 MB.");
+    return new File([file], `${kind}.gif`, { type: "image/gif" });
+  }
   const bitmap = await createImageBitmap(file);
   const max = kind === "avatar" ? 640 : 1600;
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
@@ -328,16 +334,8 @@ async function saveProfile(event) {
         throw new Error(
           "Your account changed. Sign in again before publishing.",
         );
-      const target = ref(
-        storage,
-        `ardy-profiles/${user.uid}/${kind}/${crypto.randomUUID()}.webp`,
-      );
-      await uploadBytes(target, file, {
-        contentType: "image/webp",
-        cacheControl: "public,max-age=86400",
-      });
-      values[kind === "avatar" ? "photoURL" : "bannerURL"] =
-        await getDownloadURL(target);
+      const media = await uploadMedia(file, { name: file.name || kind });
+      values[kind === "avatar" ? "photoURL" : "bannerURL"] = media.url;
     }
     if (auth.currentUser?.uid !== user.uid)
       throw new Error("Your account changed. Sign in again before publishing.");

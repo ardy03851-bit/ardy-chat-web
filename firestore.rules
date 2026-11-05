@@ -149,7 +149,8 @@ service cloud.firestore {
           return a is map && a.keys().hasOnly(['path','url','name','type','size']) &&
             shortString(a.path,512) && a.path.matches('ardy/' + rid + '/' + request.auth.uid + '/.*') &&
             shortString(a.url,4096) &&
-            (a.url.matches('https://firebasestorage.googleapis.com/.*') ||
+            (a.url.matches('https://ardy03851-bit[.]github[.]io/ardy-chat-web/ardy-media/[A-Za-z0-9]{32}') ||
+              a.url.matches('https://firebasestorage.googleapis.com/.*') ||
               a.url.matches('http://127.0.0.1:9199/.*')) &&
             shortString(a.name,255) && shortString(a.type,128) &&
             a.size is int && a.size > 0 && a.size <= 10 * 1024 * 1024;
@@ -246,6 +247,44 @@ service cloud.firestore {
           request.resource.data.keys().hasOnly(['uid','candidate','sdpMid','sdpMLineIndex','usernameFragment']) &&
           shortString(request.resource.data.candidate,4096);
         allow update, delete: if false;
+      }
+    }
+    // Free-plan media: files are stored as <= 960 KB binary chunks in Firestore
+    // instead of Cloud Storage (which needs the Blaze plan). The random 32-char
+    // id is the capability, like a Storage download token: get by exact id,
+    // never list. Only the signed-in owner creates or deletes; nothing updates.
+    match /ardyMedia/{mediaId} {
+      allow get: if true;
+      allow list, update: if false;
+      allow create: if signed() &&
+        mediaId.matches('[A-Za-z0-9]{32}') &&
+        request.resource.data.keys().hasOnly(['ownerId','type','name','size','chunks','createdAt']) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.type is string &&
+        request.resource.data.type.matches('image/(jpeg|png|webp|gif|avif|heic|heif)|video/(mp4|webm|quicktime)|audio/[A-Za-z0-9.+-]+|application/(pdf|zip)|text/plain') &&
+        shortString(request.resource.data.name,255) &&
+        request.resource.data.size is int &&
+        request.resource.data.size > 0 &&
+        request.resource.data.size <= 10 * 1024 * 1024 &&
+        request.resource.data.chunks is int &&
+        request.resource.data.chunks >= 1 && request.resource.data.chunks <= 11 &&
+        request.resource.data.createdAt is int &&
+        request.resource.data.createdAt >= request.time.toMillis() - 300000 &&
+        request.resource.data.createdAt <= request.time.toMillis() + 300000;
+      allow delete: if signed() && resource.data.ownerId == request.auth.uid;
+      match /chunks/{index} {
+        function media() { return get(/databases/$(database)/documents/ardyMedia/$(mediaId)).data; }
+        allow get: if true;
+        allow list, update: if false;
+        allow create: if signed() &&
+          media().ownerId == request.auth.uid &&
+          index in ['0','1','2','3','4','5','6','7','8','9','10'] &&
+          int(index) < media().chunks &&
+          request.resource.data.keys().hasOnly(['data']) &&
+          request.resource.data.data is bytes &&
+          request.resource.data.data.size() > 0 &&
+          request.resource.data.data.size() <= 960000;
+        allow delete: if signed() && media().ownerId == request.auth.uid;
       }
     }
     match /{document=**} { allow read, write: if false; }

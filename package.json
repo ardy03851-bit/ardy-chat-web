@@ -8,7 +8,7 @@
     "dev": "vite --host 0.0.0.0 --port 3000",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
-    "test:rules": "firebase emulators:exec --only firestore,storage 'node --test tests/rules.test.mjs'"
+    "test:rules": "firebase emulators:exec --only firestore 'node --test tests/rules.test.mjs'"
   },
   "dependencies": {
     "firebase": "^12.5.0",

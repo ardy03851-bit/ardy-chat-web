@@ -19,7 +19,7 @@ Profile drafts stay on the device until explicitly published. Invisible mode hid
 
 ### Upgrade the backend before publishing profiles
 
-Deploy both `firestore.rules` and `storage.rules` from this version before using the new publisher. New profile fields are optional and old four-field profiles remain valid, but the previous rules intentionally reject new fields and `ardy-profiles/{uid}/{avatar|banner}/...` uploads. Profile images are authenticated, owner-created, image-only uploads limited to 5 MB after browser-side rasterization; uploaded files cannot be overwritten.
+Deploy `firestore.rules` from this version before using the new publisher. New profile fields are optional and old four-field profiles remain valid, but the previous rules intentionally reject new fields Profile images are owner-created uploads to `ardyMedia` limited to 5 MB after browser-side optimization (GIFs stay animated); uploaded files cannot be overwritten.
 
 The available Firebase connection exposes document operations, not Authentication domain/provider settings or rules deployment. In the final live Pages check, Google sign-in reached Google's real account sign-in page; the earlier `auth/unauthorized-domain` error no longer reproduced. No real account was signed in during this check, so completed OAuth, production profile writes, published rules, and Storage availability still require verification in the existing `ardy-chat` project. Do not enable paid billing automatically, and review/merge the rules if that project serves other applications.
 
@@ -36,7 +36,7 @@ See `FLOWS.md` for the regression inventory, `DESIGN.md` for the reference-led d
 - Foreground one-to-one WebRTC voice/video calls with microphone/camera controls.
 - Read-only offline access to the latest 100 messages in each visited conversation.
 - iPad-friendly responsive layouts, touch controls, PWA manifest, Home Screen icons, standalone mode, and safe-area support.
-- Firestore/Storage security rules, emulator tests, and automated GitHub Pages deployment.
+- Firestore security rules (media included — no paid Storage bucket), emulator tests, and automated GitHub Pages deployment.
 
 ## Production Firebase setup
 
@@ -46,7 +46,7 @@ The Firebase client configuration is already included. It identifies the project
 2. In Authentication → Settings → Authorized domains, add **`ardy03851-bit.github.io`**. Do not include `https://` or `/ardy-chat-web/`. Firebase’s domain requirements are documented at https://firebase.google.com/docs/auth/faq-and-troubleshooting.
 3. Ensure Cloud Firestore’s **`(default)`** database exists.
 4. Publish `firestore.rules` in Firestore → Rules. This file exclusively grants access to Ardy-specific collections and denies unmatched paths. **If the same Firebase project serves other apps, merge the rules deliberately rather than replacing unrelated rules.**
-5. Enable the Storage bucket **`ardy-chat.firebasestorage.app`**, then publish `storage.rules`. Storage’s cross-service Firestore rule checks may ask for permission. Firebase Storage requires the pay-as-you-go Blaze plan; do not upgrade or incur charges without the account owner’s approval. See [Firebase’s Storage setup guide](https://firebase.google.com/docs/storage/web/start).
+5. **No Cloud Storage bucket or Blaze plan is needed.** Photos, GIFs and files are stored in Cloud Firestore as binary chunks (`ardyMedia/{id}` plus `ardyMedia/{id}/chunks/{0..10}`, each ≤ 960 KB), which works on the free Spark plan. Links look like `https://ardy03851-bit.github.io/ardy-chat-web/ardy-media/<id>` and are served by the service worker (with an in-page fallback). GIFs are never re-encoded, so they stay animated. Limits: 10 MB per file; the Spark plan includes 1 GiB stored and 50,000 document reads per day, and the service worker caches media to keep reads low. Deleting your message also deletes its media.
 6. Verify that `ardyRooms/lounge` exists in **ardy-chat** with the fields below. A document was created through the connected Admin tool, but its project association still needs verification in the Console:
 
 ```json
@@ -62,14 +62,14 @@ The Firebase client configuration is already included. It identifies the project
 ```
 
 7. Sign in to Ardy, copy **your Ardy ID** from Settings, and replace the Lounge’s `ownerId` with that UID in Firestore. This assigns ownership and access to reports; it is not automatically awarded to the first visitor.
-8. Test with two real Google accounts: send text and an image, create/join a private space, start a DM, and make a call. Production Google OAuth and billing-dependent Storage cannot be certified by emulator tests alone.
+8. Test with two real Google accounts: send text and an image, create/join a private space, start a DM, and make a call. Production Google OAuth cannot be certified by emulator tests alone.
 
 If using Firebase CLI on your own computer:
 
 ```sh
 npm ci
 npx firebase login
-npx firebase deploy --only firestore:rules,firestore:indexes,storage --project ardy-chat
+npx firebase deploy --only firestore:rules,firestore:indexes --project ardy-chat
 ```
 
 Publish Google sign-in settings separately in the Console. Do not deploy rules before checking for other apps sharing this project.
@@ -89,7 +89,7 @@ The source entry is `index.html`. Vite emits a completely static `dist/` directo
 Install Java 21, then run:
 
 ```sh
-npx firebase emulators:start --only auth,firestore,storage --project ardy-chat
+npx firebase emulators:start --only auth,firestore --project ardy-chat
 ```
 
 Open `http://127.0.0.1:3000/?emulator=1` while the Vite development server is running. Public production hosts ignore the emulator flag. The loopback host `127.0.0.1` also permits emulator testing of the exact built PWA, including offline boot. Emulator data is local and does not prove production configuration.
@@ -104,7 +104,7 @@ The GitHub workflow tests guest restrictions, author-only changes, sender spoofi
 
 ## Offline behavior
 
-Visit once online to install the service worker and cache the app shell. The app archives visited conversation snapshots per account in IndexedDB, with a memory fallback where storage is blocked. A local archive identity allows immediate read-only cold starts without waiting for Firebase to refresh an offline session; it is never used as an authenticated user for writes. Firestore also maintains its persistent cache on the standalone site. The latest 100 loaded messages are retained per visited conversation. Media caching is best-effort and bounded to 60 images, each below 3 MB when its content length is known.
+Visit once online to install the service worker and cache the app shell. The app archives visited conversation snapshots per account in IndexedDB, with a memory fallback where storage is blocked. A local archive identity allows immediate read-only cold starts without waiting for Firebase to refresh an offline session; it is never used as an authenticated user for writes. Firestore also maintains its persistent cache on the standalone site. The latest 100 loaded messages are retained per visited conversation. Media caching is best-effort and bounded to 80 Ardy media files (up to 10 MB each).
 
 When the device is offline, message sending, uploads, joining, and calls are disabled. Mutations use authenticated REST requests, not the Firestore offline write queue, so a message cannot silently queue to send later. A network failure can have an ambiguous server result if the server commits just before a connection breaks; check the conversation before manually retrying.
 
@@ -116,7 +116,7 @@ Clear offline history or sign out on shared devices. Close other Ardy tabs first
 - Calls use WebRTC with public STUN servers. **No TURN relay is configured**, so calls may fail on restrictive networks. Production-grade universal calling requires a trusted TURN service with short-lived credentials from a secure backend, never a secret embedded in GitHub Pages.
 - Calls and incoming-call notices require the app to remain open. There is no background push, background call handling, or native CallKit integration.
 - Conversations are protected by Firebase membership rules, **not end-to-end encrypted**.
-- Storage download URLs are bearer links. Anyone with the exact URL can open that attachment. Do not share sensitive content.
+- Ardy media links (like Storage download URLs) are bearer links. Anyone with the exact URL can open that attachment. Do not share sensitive content.
 - Presence means recent foreground activity, not a guarantee that someone is watching.
 - Search and shared media cover the latest 100 loaded messages, not a server-side full-history index.
 - This initial version has no server-side rate limiter, App Check enforcement, malware scanner, account-blocking system, or independent security audit. Add these before marketing the app as a large-scale unrestricted public service.

@@ -29,7 +29,7 @@ jobs:
       - name: Prepare emulator binaries
         shell: bash
         run: |
-          for emulator in firestore storage; do
+          for emulator in firestore; do
             prepared=0
             for attempt in 1 2 3; do
               if ./node_modules/.bin/firebase "setup:emulators:$emulator" --debug; then
@@ -49,4 +49,3 @@ jobs:
           path: |
             firebase-debug.log
             firestore-debug.log
-            storage-debug.log
