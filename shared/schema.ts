@@ -15,7 +15,7 @@ export interface Profile {
   banner?: "copper" | "ember" | "ocean" | "forest" | "moon" | "rose";
   bannerURL?: string;
   avatarShape?: "circle" | "squircle";
-  frame?: "none" | "ring" | "glow";
+  frame?: "none" | "ring" | "glow" | "copper" | "pulse" | "aurora" | "orbit" | "comet" | "nebula" | "stardust" | "fire" | "frost" | "prism";
   nameStyle?: "sans" | "serif";
   effect?: "none" | "aurora";
 }

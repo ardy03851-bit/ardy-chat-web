@@ -9,7 +9,7 @@ The interface is published independently of Firebase activation. Check the produ
 
 ## What's new — the big update
 
-- **Animated avatar finishes** — five new profile picture frames in Profile studio → Personal style: an **aurora ring** of drifting light, **orbit lights** circling the photo, a **comet trail** sweeping the ring, a **nebula halo** rendered with a WebGL shader, and a **stardust orbit** of fine gold and indigo particles. Hand-drawn SVG, WebGL and canvas — slow, muted and composed, and automatically still with reduced motion. Your finish follows you: profile cards, member rows, and every message you send.
+- **Animated avatar finishes** — eight profile picture frames in Profile studio → Personal style now render live: an **aurora ring** of drifting light, **orbit lights** circling the photo, a **comet trail** sweeping the ring, a **stardust orbit** of fine gold and indigo particles, and — new here — a **cartoony fire** halo, **frost crystal** and **prism sweep**, all painted by a small WebGL shader engine (`src/fx-engine.js`) that also draws the **nebula halo**. Banner effects (Slow light, Embers) use the same engine on your profile card. Slow, muted and composed, capped at 30 fps on a small canvas, and automatically still with reduced motion. Your finish follows you: profile cards, member rows, and every message you send.
 - **Big files, many files** — attachments grew from 10 MB to **512 MB each** (still stored as free-plan Firestore chunks — up to 560 per file), and from four to **eight per message**, with a live upload percentage while they send. New supported types include MKV/AVI video, FLAC audio, Word/Excel/PowerPoint, Office Open XML, EPUB, RAR/7z/gzip/tar archives, JSON, CSV and Markdown.
 - **Radial quick actions** — a small copper button floating at the edge of the conversation opens a ring of eight actions (photo, file, voice, poll, emoji, formatting, search, invite). Adapted from [Uiverse.io](https://uiverse.io) (dexter-st, MIT) and re-themed for Ardy.
 - **Unboxing room loader** — opening a room now shows a 3D box that shakes open and releases three cards while the first snapshot loads. Adapted from [Uiverse.io](https://uiverse.io) (andrew_5392, MIT).
@@ -26,6 +26,8 @@ The interface is published independently of Firebase activation. Check the produ
 - **Cleaner conversations** — consecutive messages are grouped, there are date dividers, and a reply quote jumps to the original message.
 - **More preferences** — a 24-hour clock, message grouping, sounds and celebrations, all in Profile studio → App preferences.
 - **Keyboard shortcuts** — press `?` anywhere.
+- **Edge-to-edge on iPad** — the app frame now fills the whole tablet screen: no inset border, no rounded chrome, just safe-area padding. Checked from 768×1024 to 1366×1024 in both orientations.
+- **Small things, smoother** — recent emoji sit at the top of the picker, code blocks get a copy button, and the image lightbox can download, copy a link or open the original.
 - **Phones** — tap a message to show its actions instead of seeing them under every message.
 
 > Publish the updated `firestore.rules` before using polls, pins or moderation. Until then those actions are rejected.
@@ -104,7 +106,7 @@ See `FLOWS.md` for the regression inventory, `DESIGN.md` for the reference-led d
 - Invite-only private spaces with replaceable invite links.
 - Private one-to-one direct messages using Ardy friend IDs.
 - Live messages, presence, typing indicators, replies, edits, deletion, heart reactions, and personal bookmarks.
-- Up to four attachments per message, 10 MB per file; image previews, compression, shared-media view, drag-and-drop and paste.
+- Up to eight attachments per message, 512 MB per file; image previews, compression, shared-media view, drag-and-drop and paste.
 - Foreground one-to-one WebRTC voice/video calls with microphone/camera controls.
 - Read-only offline access to the latest 100 messages in each visited conversation.
 - iPad-friendly responsive layouts, touch controls, PWA manifest, Home Screen icons, standalone mode, and safe-area support.
@@ -118,7 +120,7 @@ The Firebase client configuration is already included. It identifies the project
 2. In Authentication → Settings → Authorized domains, add **`ardy03851-bit.github.io`**. Do not include `https://` or `/ardy-chat-web/`. Firebase’s domain requirements are documented at https://firebase.google.com/docs/auth/faq-and-troubleshooting.
 3. Ensure Cloud Firestore’s **`(default)`** database exists.
 4. Publish `firestore.rules` in Firestore → Rules. This file exclusively grants access to Ardy-specific collections and denies unmatched paths. **If the same Firebase project serves other apps, merge the rules deliberately rather than replacing unrelated rules.**
-5. **No Cloud Storage bucket or Blaze plan is needed.** Photos, GIFs and files are stored in Cloud Firestore as binary chunks (`ardyMedia/{id}` plus `ardyMedia/{id}/chunks/{0..10}`, each ≤ 960 KB), which works on the free Spark plan. Links look like `https://ardy03851-bit.github.io/ardy-chat-web/ardy-media/<id>` and are served by the service worker (with an in-page fallback). GIFs are never re-encoded, so they stay animated. Limits: 10 MB per file; the Spark plan includes 1 GiB stored and 50,000 document reads per day, and the service worker caches media to keep reads low. Deleting your message also deletes its media.
+5. **No Cloud Storage bucket or Blaze plan is needed.** Photos, GIFs and files are stored in Cloud Firestore as binary chunks (`ardyMedia/{id}` plus `ardyMedia/{id}/chunks/{index}`, each ≤ 960 KB, up to 560 chunks per file), which works on the free Spark plan. Links look like `https://ardy03851-bit.github.io/ardy-chat-web/ardy-media/<id>` and are served by the service worker (with an in-page fallback). GIFs are never re-encoded, so they stay animated. Limits: 512 MB per file and eight files per message; the Spark plan includes 1 GiB stored and 50,000 document reads per day, and the service worker caches media to keep reads low. Deleting your message also deletes its media.
 6. Verify that `ardyRooms/lounge` exists in **ardy-chat** with the fields below. A document was created through the connected Admin tool, but its project association still needs verification in the Console:
 
 ```json
@@ -176,7 +178,7 @@ The GitHub workflow tests guest restrictions, author-only changes, sender spoofi
 
 ## Offline behavior
 
-Visit once online to install the service worker and cache the app shell. The app archives visited conversation snapshots per account in IndexedDB, with a memory fallback where storage is blocked. A local archive identity allows immediate read-only cold starts without waiting for Firebase to refresh an offline session; it is never used as an authenticated user for writes. Firestore also maintains its persistent cache on the standalone site. The latest 100 loaded messages are retained per visited conversation. Media caching is best-effort and bounded to 80 Ardy media files (up to 10 MB each).
+Visit once online to install the service worker and cache the app shell. The app archives visited conversation snapshots per account in IndexedDB, with a memory fallback where storage is blocked. A local archive identity allows immediate read-only cold starts without waiting for Firebase to refresh an offline session; it is never used as an authenticated user for writes. Firestore also maintains its persistent cache on the standalone site. The latest 100 loaded messages are retained per visited conversation. Media caching is best-effort and bounded to 80 Ardy media files.
 
 When the device is offline, message sending, uploads, joining, and calls are disabled. Mutations use authenticated REST requests, not the Firestore offline write queue, so a message cannot silently queue to send later. A network failure can have an ambiguous server result if the server commits just before a connection breaks; check the conversation before manually retrying.
 

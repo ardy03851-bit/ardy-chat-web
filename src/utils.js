@@ -58,6 +58,9 @@ export const FRAMES = [
   "comet",
   "nebula",
   "stardust",
+  "fire",
+  "frost",
+  "prism",
 ];
 export const NAME_STYLES = ["sans", "serif", "italic", "metal"];
 export const EFFECTS = [
@@ -221,7 +224,7 @@ export function richText(value, { mentions = [], me = "" } = {}) {
     (match, block, code) => {
       if (block != null)
         return keep(
-          `<pre class="code-block"><code>${block.replace(/^\n|\n$/g, "")}</code></pre>`,
+          `<pre class="code-block"><button class="code-copy" type="button" data-action="copy-code" aria-label="Copy code"><i data-lucide="copy"></i><span>Copy</span></button><code>${block.replace(/^\n|\n$/g, "")}</code></pre>`,
         );
       if (code != null) return keep(`<code>${code}</code>`);
       const url = safeURL(

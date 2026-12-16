@@ -2115,3 +2115,243 @@ dialog::backdrop {
   margin: 14px 0 8px;
   flex-wrap: wrap;
 }
+
+/* ==========================================================================
+   FX engine surfaces
+   ========================================================================== */
+.profile-banner {
+  isolation: isolate;
+}
+.banner-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+  mix-blend-mode: screen;
+  opacity: 0.9;
+  border-radius: inherit;
+}
+.profile-banner > img + .banner-fx {
+  opacity: 0.75;
+}
+/* WebGL finishes sit behind the photo and read best with a touch more light. */
+.avatar-fx.fx-fire .fx-svg,
+.avatar-fx.fx-frost .fx-svg,
+.avatar-fx.fx-prism .fx-svg {
+  opacity: 0.55;
+}
+.avatar-fx.fx-fire .fx-canvas,
+.avatar-fx.fx-frost .fx-canvas,
+.avatar-fx.fx-prism .fx-canvas {
+  z-index: 0;
+}
+
+/* ==========================================================================
+   iPad and tablet: full-bleed canvas
+   The framed desktop presentation is lovely on a monitor, but on a tablet it
+   only shrinks the app. Drop the frame, the outer glow and the inner radius so
+   the interface fills the screen edge to edge, safe areas included.
+   ========================================================================== */
+@media (min-width: 701px) and (max-width: 1400px) and (pointer: coarse) {
+  :root {
+    --frame-gap: 0px;
+  }
+  body {
+    padding: 0;
+    background: #080808;
+  }
+  body::before,
+  body::after {
+    display: none;
+  }
+  #app {
+    height: 100vh;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  #app::after {
+    display: none;
+  }
+  .topbar {
+    padding-inline: max(var(--space-6), env(safe-area-inset-left))
+      max(var(--space-6), env(safe-area-inset-right));
+  }
+  .sidebar {
+    padding-left: env(safe-area-inset-left);
+  }
+  .details {
+    padding-right: env(safe-area-inset-right);
+  }
+  .composer-region {
+    padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  }
+}
+
+/* iPad in Safari's split view can report fine pointers; the aspect-ratio and
+   width window catches the same screens without touching desktop monitors. */
+@media (min-width: 768px) and (max-width: 1366px) and (min-height: 900px) {
+  :root {
+    --frame-gap: 0px;
+  }
+  body {
+    padding: 0;
+    background: #080808;
+  }
+  #app {
+    height: 100vh;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  #app::after {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   Composer: recent emoji
+   ========================================================================== */
+.emoji-recent {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid #ffffff12;
+  margin-bottom: 4px;
+}
+.emoji-recent > span {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-faint);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Code blocks: copy affordance
+   ========================================================================== */
+.code-block {
+  position: relative;
+}
+.code-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font: 500 11px/1.4 var(--font-body);
+  color: #e9c9b2;
+  background: #ffffff10;
+  border: 1px solid #ffffff1a;
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.code-block:hover .code-copy,
+.code-copy:focus-visible {
+  opacity: 1;
+}
+.code-copy:hover {
+  background: #ffffff1c;
+}
+@media (hover: none) {
+  .code-copy {
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   Lightbox
+   ========================================================================== */
+.lightbox-image {
+  width: 100%;
+  max-height: 68vh;
+  object-fit: contain;
+  border-radius: 14px;
+  background: #0b0a09;
+}
+.lightbox-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+/* ==========================================================================
+   Finish picker: live swatches
+   ========================================================================== */
+.option-row-art {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  border-radius: 16px;
+  border-color: transparent;
+  padding: 0;
+  overflow: visible;
+}
+.option-art-button {
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 8px 9px;
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  text-align: center;
+  line-height: 1.25;
+}
+.option-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 26%, #5a4638, #241d18 70%),
+    #241d18;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+.option-art > svg {
+  position: absolute;
+  inset: -9%;
+  width: 118%;
+  height: 118%;
+}
+.option-art .fx-spin {
+  animation: none;
+  transform: rotate(0deg);
+}
+.swatch-core {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.swatch-ring {
+  box-shadow: inset 0 0 0 2px var(--profile-accent, #e8a17e);
+}
+.swatch-glow {
+  box-shadow:
+    inset 0 0 0 2px #e8c39a,
+    0 0 14px #e8c39a66;
+}
+.swatch-copper {
+  background: conic-gradient(from 210deg, #7a4a2c, #f0c39c, #9c643c, #ffe7cf, #7a4a2c);
+}
+.swatch-pulse {
+  box-shadow:
+    inset 0 0 0 2px #eda09f,
+    0 0 0 4px #eda09f24;
+}
+.swatch-none {
+  box-shadow: inset 0 0 0 1px #ffffff24;
+}

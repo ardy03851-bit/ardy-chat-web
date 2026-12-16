@@ -1,6 +1,6 @@
 # Ardy verification notes
 
-Verified on 4 November 2026. Functional multi-user tests used Firebase emulators, separate browser accounts, and normal interface controls. Test conversations were not added to production.
+Verified on 4 November 2026, with the version 1.2 pass re-checked on 16 December 2026. Functional multi-user tests used Firebase emulators, separate browser accounts, and normal interface controls. Test conversations were not added to production.
 
 ## Verified locally
 
@@ -16,6 +16,15 @@ Verified on 4 November 2026. Functional multi-user tests used Firebase emulators
 - **Live release:** the public Pages build served the expected final CSS, allowed guest profile customization and saved drafts across desktop/mobile layouts, and produced no page errors. Google login reached Google's real account sign-in page; the earlier unauthorized-domain error did not reproduce. No real-account login or production profile publication was completed. Both Pages and security-test workflows passed for the released application code.
 
 No physical iPad, Safari, background calling, TURN relay, or production multi-user session was tested in this pass. The baseline checks below record the original feature suite.
+
+### Version 1.2: profile finishes, iPad full-bleed, quality of life
+
+- **Automated:** ten unit tests pass, covering formatting safety, profile defaults, preferences, search, and the new finish list plus its shader map. Production build succeeds with no warnings beyond bundle size.
+- **iPad layout:** the app frame measured exactly 0,0,834,1194 in portrait and 0,0,1194,834 in landscape at device-pixel accuracy, with zero body padding and no frames. No horizontal overflow at 768×1024, 810×1080, 834×1194, 1024×1366, 1194×834, 1024×768 or 1366×1024.
+- **Profile finishes:** all thirteen finishes appear in the picker and render in the live preview. Cartoony fire, frost crystal, prism sweep and the nebula halo each mount a single WebGL canvas; aurora, orbit, comet and the still finishes remain SVG/CSS. Banner effects Slow light and Embers mount one banner canvas each. No console or page errors at any step.
+- **Reduced motion:** with `prefers-reduced-motion: reduce`, fire, frost, prism, nebula, stardust and both banner effects create zero canvases and keep the static ring instead.
+- **Guest smoke pass:** every visible control in guest mode opened its modal or toggled its panel — search, help, profile studio, sign-in, settings, community, DMs, saved, new space, appearance, install, space info, formatting, invite, media, offline, and the composer tools — with zero console errors.
+- **Still not tested:** a physical iPad or Safari, and any signed-in multi-user flow in this pass. Firebase configuration, rules deployment and production data were not touched.
 
 ### Baseline feature suite
 

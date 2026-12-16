@@ -41,7 +41,7 @@ service cloud.firestore {
         (!('banner' in data) || data.banner in ['copper','ember','ocean','forest','moon','rose','dusk','aurora','noir','sunset']) &&
         (!('bannerURL' in data) || validPhoto(data.bannerURL)) &&
         (!('avatarShape' in data) || data.avatarShape in ['circle','squircle']) &&
-        (!('frame' in data) || data.frame in ['none','ring','glow','copper','pulse','aurora','orbit','comet','nebula','stardust']) &&
+        (!('frame' in data) || data.frame in ['none','ring','glow','copper','pulse','aurora','orbit','comet','nebula','stardust','fire','frost','prism']) &&
         (!('nameStyle' in data) || data.nameStyle in ['sans','serif','italic','metal']) &&
         (!('effect' in data) || data.effect in ['none','aurora','spotlight','shimmer','embers','grain']) &&
         (!('badge' in data) || shortString(data.badge,20)) &&
@@ -158,7 +158,7 @@ service cloud.firestore {
             (!('inviteCode' in data) || shortString(data.inviteCode,80)) &&
             (!('availability' in data) || data.availability in ['online','away','busy','invisible']) &&
             (!('status' in data) || shortString(data.status,80)) &&
-            (!('frame' in data) || data.frame in ['none','ring','glow','copper','pulse','aurora','orbit','comet','nebula','stardust']);
+            (!('frame' in data) || data.frame in ['none','ring','glow','copper','pulse','aurora','orbit','comet','nebula','stardust','fire','frost','prism']);
         }
       }
       match /channels/{channelId}/messages/{messageId} {

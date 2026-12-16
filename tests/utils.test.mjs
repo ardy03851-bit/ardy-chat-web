@@ -7,7 +7,13 @@ import {
   normalizePreferences,
   richText,
   searchMessages,
+  FRAMES,
 } from "../src/utils.js";
+import {
+  ENGINE_EFFECTS,
+  FRAME_EFFECTS,
+  BANNER_EFFECTS,
+} from "../src/fx-engine.js";
 
 test("URLs reject executable protocols, credentials and non-HTTPS websites", () => {
   for (const value of [
@@ -188,7 +194,8 @@ test("rich text: mentions, spoilers, code blocks and quotes stay escaped", () =>
   );
   assert.match(html, /<span class="mention mention-me">@Ada Lovelace<\/span>/);
   assert.match(html, /class="spoiler"[^>]*>boo<\/span>/);
-  assert.match(html, /<pre class="code-block"><code>&lt;x&gt;<\/code><\/pre>/);
+  assert.match(html, /<pre class="code-block">.*<code>&lt;x&gt;<\/code><\/pre>/);
+  assert.match(html, /data-action="copy-code"/);
   assert.match(html, /<span class="quote-line">quoted<\/span>/);
   assert.doesNotMatch(html, /<b>/);
   assert.match(
@@ -234,4 +241,22 @@ test("mentions, YouTube links, grouping and day labels", () => {
   assert.ok(!groupedWith(a, { senderId: "a", sentAt: t + 1000, poll: {} }));
   assert.equal(dayLabel(t, t + 3600000), "Today");
   assert.equal(dayLabel(t, t + 86400000), "Yesterday");
+});
+
+test("new WebGL finishes are valid frames and keep a shader each", () => {
+  for (const frame of ["fire", "frost", "prism"]) {
+    assert.ok(FRAMES.includes(frame));
+    assert.equal(normalizeProfile({ frame }).frame, frame);
+  }
+  assert.equal(normalizeProfile({ frame: "lava" }).frame, "ring");
+  for (const [frame, effect] of Object.entries(FRAME_EFFECTS))
+    assert.ok(FRAMES.includes(frame), `${frame} is a known frame`);
+  for (const effect of Object.values(FRAME_EFFECTS))
+    assert.ok(ENGINE_EFFECTS.includes(effect), `${effect} has a shader`);
+  for (const [id, effect] of Object.entries(BANNER_EFFECTS)) {
+    assert.ok(["aurora", "embers"].includes(id));
+    assert.ok(ENGINE_EFFECTS.includes(effect));
+  }
+  assert.ok(ENGINE_EFFECTS.includes("fire"), "cartoony fire shader exists");
+  assert.equal(new Set(ENGINE_EFFECTS).size, ENGINE_EFFECTS.length);
 });

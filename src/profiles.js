@@ -13,7 +13,12 @@ import {
   profileChecklist,
 } from "./utils.js";
 import { getPreferences, setPreferences } from "./preferences.js";
-import { AVATAR_FRAMES, avatarFrameHTML } from "./avatar-effects.js";
+import {
+  AVATAR_FRAMES,
+  avatarFrameHTML,
+  frameSwatchHTML,
+} from "./avatar-effects.js";
+import { BANNER_EFFECTS } from "./fx-engine.js";
 
 let hooks,
   draft,
@@ -46,11 +51,12 @@ export function profileCardHTML(
       ? `<span class="profile-embers" aria-hidden="true">${"<i></i>".repeat(9)}</span>`
       : "";
   const frame = p.frame !== "none" ? p.frame : "";
+  const bannerFx = BANNER_EFFECTS[p.effect] ? ` data-banner-fx="${p.effect}"` : "";
   const avatarInner = p.photoURL
     ? `<img src="${esc(p.photoURL)}" alt="" referrerpolicy="no-referrer">`
     : esc(initials(p.name));
   return `<article class="profile-card ${compact ? "profile-card-small" : ""}${isOwner(who) ? " is-owner-card" : ""} frame-${p.frame} effect-${p.effect} card-${p.cardStyle}" style="--profile-accent:${p.accent}" data-banner="${p.banner}">
-    <div class="profile-banner">${p.bannerURL ? `<img src="${esc(p.bannerURL)}" alt="Profile banner" loading="lazy">` : '<span class="banner-light" aria-hidden="true"></span>'}${embers}${preview ? '<span class="draft-badge">Profile preview</span>' : ""}</div>
+    <div class="profile-banner"${bannerFx}>${p.bannerURL ? `<img src="${esc(p.bannerURL)}" alt="Profile banner" loading="lazy">` : '<span class="banner-light" aria-hidden="true"></span>'}${embers}${preview ? '<span class="draft-badge">Profile preview</span>' : ""}</div>
     ${p.badge ? `<span class="profile-badge">${esc(p.badge)}</span>` : ""}
     <div class="profile-card-content"><div class="profile-avatar-row"><span class="profile-avatar shape-${p.avatarShape}${frame ? ` avatar-fx fx-${frame} fx-hero` : ""}"${frame ? ` data-avatar-fx="${frame}"` : ""}>${avatarInner}${frame ? avatarFrameHTML(frame) : ""}</span><span class="profile-status-label"><span class="availability-dot ${p.availability}"></span>${esc(AVAILABILITY[p.availability])}</span></div>
     <div class="profile-identity"><h3 class="name-${p.nameStyle}"><span>${esc(p.name)}</span>${badgeIconsHTML(who)}</h3>${p.pronouns ? `<span class="profile-pronouns">${esc(p.pronouns)}</span>` : ""}</div>
@@ -157,11 +163,10 @@ function styleForm() {
       ],
       p.avatarShape,
     )}</div>
-    <div class="form-field"><label>Avatar finish</label>${choices(
-      "frame",
-      AVATAR_FRAMES,
-      p.frame,
-    )}<span class="field-hint">Animated finishes — aurora light, orbiting points, a comet trail, a nebula halo or stardust — glow around your photo everywhere in Ardy. Always still with reduced motion.</span></div>
+    <div class="form-field"><label>Avatar finish</label><div class="option-row option-row-art">${AVATAR_FRAMES.map(
+      ([value, label]) =>
+        `<button type="button" class="option-button option-art-button ${value === p.frame ? "selected" : ""}" data-studio-action="choose" data-field="frame" data-value="${value}" aria-pressed="${value === p.frame}"><span class="option-art" aria-hidden="true">${frameSwatchHTML(value)}</span>${label}</button>`,
+    ).join("")}</div><span class="field-hint">Animated finishes — aurora light, orbiting points, a comet trail, a nebula halo, stardust, cartoony fire, frost crystal or a prism sweep — glow around your photo everywhere in Ardy. Always still with reduced motion.</span></div>
     <div class="form-field"><label>Name typography</label>${choices(
       "nameStyle",
       [
@@ -183,7 +188,7 @@ function styleForm() {
         ["grain", "Film grain"],
       ],
       p.effect,
-    )}<span class="field-hint">Subtle ambient movement. Always still with reduced motion.</span></div>
+    )}<span class="field-hint">Subtle ambient movement. Aurora and embers are rendered live in WebGL on your profile card. Always still with reduced motion.</span></div>
     <div class="form-field"><label>Card finish</label>${choices(
       "cardStyle",
       [

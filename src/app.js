@@ -1644,16 +1644,46 @@ const EMOJI =
   "😀 😂 🥹 😍 🥰 😎 🤔 😮 😴 🥺 😭 😤 👍 👏 🙌 🙏 💪 👀 🔥 ✨ 💯 ❤️ 🧡 🤍 🎉 🎶 ☕ 🍕 🌙 ☀️ 🌊 🚀".split(
     " ",
   );
+// Recently used emoji live in this browser only; they never leave the device.
+const RECENT_EMOJI_KEY = "ardy:recent-emoji";
+function recentEmoji() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RECENT_EMOJI_KEY) || "[]");
+    return Array.isArray(saved)
+      ? saved.filter((e) => EMOJI.includes(e)).slice(0, 8)
+      : [];
+  } catch {
+    return [];
+  }
+}
+function rememberEmoji(emoji) {
+  const list = [emoji, ...recentEmoji().filter((e) => e !== emoji)].slice(0, 8);
+  try {
+    localStorage.setItem(RECENT_EMOJI_KEY, JSON.stringify(list));
+  } catch {}
+  return list;
+}
 function toggleEmojiPicker() {
   const existing = $(".emoji-picker");
   if (existing) return existing.remove();
   const picker = document.createElement("div");
   picker.className = "emoji-picker";
   picker.setAttribute("role", "menu");
-  picker.innerHTML = EMOJI.map(
-    (e, i) =>
-      `<button type="button" role="menuitem" data-action="insert-emoji" data-emoji="${e}" style="--i:${i}" aria-label="Insert ${e}">${e}</button>`,
-  ).join("");
+  const recent = recentEmoji();
+  const recentRow = recent.length
+    ? `<div class="emoji-recent"><span>Recent</span>${recent
+        .map(
+          (e) =>
+            `<button type="button" role="menuitem" data-action="insert-emoji" data-emoji="${e}" aria-label="Insert ${e}">${e}</button>`,
+        )
+        .join("")}</div>`
+    : "";
+  picker.innerHTML =
+    recentRow +
+    EMOJI.map(
+      (e, i) =>
+        `<button type="button" role="menuitem" data-action="insert-emoji" data-emoji="${e}" style="--i:${i}" aria-label="Insert ${e}">${e}</button>`,
+    ).join("");
   document.body.append(picker);
   const box = $('[data-action="emoji"]').getBoundingClientRect();
   picker.style.left = `${Math.max(8, Math.min(box.left - 8, innerWidth - picker.offsetWidth - 8))}px`;
@@ -1661,6 +1691,7 @@ function toggleEmojiPicker() {
   picker.querySelector("button")?.focus();
 }
 function insertEmoji(emoji) {
+  rememberEmoji(emoji);
   const input = $("#message-input");
   const start = input.selectionStart ?? input.value.length,
     end = input.selectionEnd ?? start;
@@ -2500,7 +2531,7 @@ function help(section = "help") {
     );
   modal(
     "A little help.",
-    `<h3>Your way around</h3><p>The Lounge is a signed-in public community. Create a private space for a group, or start a direct message using someone’s Ardy ID.</p><h3>Talk, share, keep</h3><p>Send a message with Enter and add a new line with Shift + Enter. Share up to four attachments per message, each under 10 MB. Hover over a message, or use its controls on touch screens, to reply, like, save, or report it.</p><h3>A little closer</h3><p>Voice and video calls are one-to-one. Open a direct conversation to call. Calls use peer-to-peer WebRTC with public STUN; some restrictive networks need a TURN relay, which is not configured. Keep the app open to receive a call.</p><h3>Privacy, thoughtfully</h3><p>Access is controlled by Firebase security rules. Messages are not end-to-end encrypted. Public Lounge messages are visible to any signed-in user; private spaces are limited to members. Attachment links can be opened by anyone who has the exact link.</p><button class="secondary-button full-width" data-action="install"><i data-lucide="download"></i> Add Ardy to your Home Screen</button><button class="secondary-button full-width" data-action="offline"><i data-lucide="cloud-check"></i> About offline conversations</button>`,
+    `<h3>Your way around</h3><p>The Lounge is a signed-in public community. Create a private space for a group, or start a direct message using someone’s Ardy ID.</p><h3>Talk, share, keep</h3><p>Send a message with Enter and add a new line with Shift + Enter. Share up to eight attachments per message, including large files. Hover over a message, or use its controls on touch screens, to reply, like, save, or report it.</p><h3>A little closer</h3><p>Voice and video calls are one-to-one. Open a direct conversation to call. Calls use peer-to-peer WebRTC with public STUN; some restrictive networks need a TURN relay, which is not configured. Keep the app open to receive a call.</p><h3>Privacy, thoughtfully</h3><p>Access is controlled by Firebase security rules. Messages are not end-to-end encrypted. Public Lounge messages are visible to any signed-in user; private spaces are limited to members. Attachment links can be opened by anyone who has the exact link.</p><button class="secondary-button full-width" data-action="install"><i data-lucide="download"></i> Add Ardy to your Home Screen</button><button class="secondary-button full-width" data-action="offline"><i data-lucide="cloud-check"></i> About offline conversations</button>`,
   );
 }
 function showMedia() {
@@ -2798,11 +2829,28 @@ async function action(name, button) {
           deleteMedia(a.url).catch(() => {});
       return;
     }
-    case "lightbox":
+    case "lightbox": {
+      const url = safeURL(button.dataset.url);
+      if (!url) return;
       return modal(
         button.dataset.name,
-        `<img class="lightbox-image" src="${esc(safeURL(button.dataset.url))}" alt="${esc(button.dataset.name)}"><p class="modal-hint"><a href="${esc(safeURL(button.dataset.url))}" target="_blank" rel="noopener noreferrer">Open original image</a></p>`,
+        `<img class="lightbox-image" src="${esc(url)}" alt="${esc(button.dataset.name)}"><div class="lightbox-tools"><a class="secondary-button" href="${esc(url)}" download="${esc(button.dataset.name)}" target="_blank" rel="noopener noreferrer"><i data-lucide="download"></i>Download</a><button type="button" class="secondary-button" data-action="copy" data-value="${esc(url)}"><i data-lucide="link"></i>Copy link</button><a class="secondary-button" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><i data-lucide="arrow-up-right"></i>Open original</a></div>`,
       );
+    }
+    case "copy":
+      return copy(button.dataset.value || "");
+    case "copy-code": {
+      const code = button.closest(".code-block")?.querySelector("code");
+      if (!code) return;
+      await copy(code.textContent || "");
+      const label = button.querySelector("span");
+      if (label) {
+        const original = label.textContent;
+        label.textContent = "Copied";
+        setTimeout(() => (label.textContent = original), 1600);
+      }
+      return;
+    }
     case "report":
       return report(id);
     case "compact":
